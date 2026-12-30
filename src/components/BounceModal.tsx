@@ -1,0 +1,166 @@
+import { useState, type FormEvent } from 'react';
+import { X, XCircle } from 'lucide-react';
+import type { ChequeRecord } from '../types/cheque';
+import { formatDateIN, formatINR } from '../utils/cashflow';
+
+interface BounceModalProps {
+  cheque: ChequeRecord;
+  todayISO: string;
+  onConfirm: (cheque: ChequeRecord, bounceReason: string, bounceDate: string) => Promise<void>;
+  onClose: () => void;
+}
+
+const COMMON_BOUNCE_REASONS = [
+  'Insufficient Funds',
+  'Signature Mismatch',
+  'Exceeds Arrangement',
+  'Stop Payment',
+  'Refer to Drawer',
+  'Stale / Outdated Cheque',
+  'Account Closed',
+];
+
+export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModalProps) {
+  const [bounceDate, setBounceDate] = useState(cheque.bounceDate || todayISO);
+  const [bounceReason, setBounceReason] = useState(cheque.bounceReason || 'Insufficient Funds');
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!bounceReason.trim()) {
+      setError('Enter the bank return / bounce reason.');
+      return;
+    }
+    if (!bounceDate) {
+      setError('Select the bounce date.');
+      return;
+    }
+    setIsSubmitting(true);
+    await onConfirm(cheque, bounceReason.trim(), bounceDate);
+    setIsSubmitting(false);
+    onClose();
+  };
+
+  return (
+    <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        className="fixed inset-0 bg-[#111827]/30"
+        aria-hidden="true"
+        onClick={onClose}
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bounce-modal-title"
+        className="relative z-10 w-full max-w-md rounded-lg border border-[#E5E7EB] bg-white"
+      >
+        <div className="flex items-start justify-between border-b border-[#E5E7EB] px-5 py-4">
+          <div className="flex items-start gap-2.5">
+            <XCircle className="mt-0.5 size-5 shrink-0 text-rose-700" />
+            <div>
+              <h2 id="bounce-modal-title" className="text-base font-semibold text-[#111827]">
+                Mark Cheque Bounced
+              </h2>
+              <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
+                #{cheque.chequeNumber} · {cheque.payeeName} · {formatINR(cheque.amount)}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="rounded-md p-1.5 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+          >
+            <X className="size-4.5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
+          <div className="rounded-md bg-[#F8F9FA] px-3 py-2 text-xs text-[#4B5563] ring-1 ring-inset ring-[#E5E7EB] tabular-nums">
+            Cheque date: <span className="font-medium text-[#111827]">{formatDateIN(cheque.chequeDate)}</span>
+          </div>
+
+          <div>
+            <label htmlFor="bounce-date-input" className="block text-sm font-medium text-[#111827]">
+              Bounce Date
+            </label>
+            <input
+              id="bounce-date-input"
+              name="bounceDate"
+              type="date"
+              required
+              value={bounceDate}
+              onChange={(e) => setBounceDate(e.target.value)}
+              className="mt-1.5 h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="bounce-reason-input"
+              className="block text-sm font-medium text-[#111827]"
+            >
+              Bounce Reason (Bank Return Memo)
+            </label>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {COMMON_BOUNCE_REASONS.map((preset) => {
+                const selected = bounceReason === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setBounceReason(preset)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      selected
+                        ? 'bg-rose-50 text-rose-800 ring-1 ring-inset ring-rose-300'
+                        : 'bg-[#F8F9FA] text-[#4B5563] ring-1 ring-inset ring-[#E5E7EB] hover:bg-[#F3F4F6]'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              id="bounce-reason-input"
+              name="bounceReason"
+              type="text"
+              required
+              value={bounceReason}
+              onChange={(e) => setBounceReason(e.target.value)}
+              placeholder="Enter reason from return memo"
+              className="mt-2 h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none"
+            />
+          </div>
+
+          {error && (
+            <div role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 border-t border-[#E5E7EB] pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-9 rounded-md border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="h-9 rounded-md bg-rose-700 px-3.5 text-sm font-medium text-white hover:bg-rose-800 disabled:opacity-50"
+            >
+              {isSubmitting ? 'Saving…' : 'Confirm Bounced'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
