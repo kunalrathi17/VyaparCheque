@@ -1,25 +1,25 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight, Image as ImageIcon, Pencil, Plus, Search, X } from 'lucide-react';
-import type { BankAccount, ChequeRecord, PartySummary } from '../types/cheque';
+import type { ChequeRecord, PartySummary } from '../types/cheque';
 import { computePartyLedgers, formatDateIN, formatINR } from '../utils/cashflow';
 import { StatusPill } from './StatusPill';
 
 interface PartyLedgerProps {
   cheques: ChequeRecord[];
-  accountsMap: Map<string, BankAccount>;
   onNewChequeForParty: (payeeName: string) => void;
   onEditCheque: (cheque: ChequeRecord) => void;
   onViewPhoto: (cheque: ChequeRecord) => void;
+  onViewDetails: (cheque: ChequeRecord) => void;
 }
 
 type PartySortKey = 'pending' | 'issued' | 'bounced' | 'recent' | 'name';
 
 export function PartyLedger({
   cheques,
-  accountsMap,
   onNewChequeForParty,
   onEditCheque,
   onViewPhoto,
+  onViewDetails,
 }: PartyLedgerProps) {
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<PartySortKey>('pending');
@@ -58,23 +58,23 @@ export function PartyLedger({
   }, [activePartyKey, parties]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+    <div className="flex flex-col gap-3.5 sm:gap-5">
+      <div className="flex items-center justify-between gap-2 sm:items-end">
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-[#111827] sm:text-2xl">
             Party Ledger
           </h1>
-          <p className="mt-0.5 text-sm text-[#4B5563]">
+          <p className="mt-0.5 hidden text-sm text-[#4B5563] sm:block">
             Vendor-wise cheque summary. Select any party to view their complete cheque history.
           </p>
         </div>
-        <div className="text-sm text-[#4B5563] tabular-nums">
+        <div className="shrink-0 text-xs text-[#4B5563] tabular-nums sm:text-sm">
           {parties.length} {parties.length === 1 ? 'party' : 'parties'}
         </div>
       </div>
 
       {/* Search & Sort Controls */}
-      <div className="flex flex-col gap-3 rounded-lg border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2.5 rounded-lg border border-[#CFD8E3] bg-[#F8FAFC] p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-4">
         <div className="relative flex-1 sm:max-w-sm">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#4B5563]" />
           <input
@@ -84,12 +84,12 @@ export function PartyLedger({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search vendor or payee…"
-            className="h-9 w-full rounded-md border border-[#E5E7EB] bg-white pr-3 pl-9 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:text-sm"
+            className="h-10 w-full rounded-md border border-[#E5E7EB] bg-white pr-3 pl-9 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
           />
         </div>
 
         <div className="flex items-center gap-2">
-          <label htmlFor="party-sort-select" className="text-xs font-medium text-[#4B5563]">
+          <label htmlFor="party-sort-select" className="shrink-0 text-xs font-medium text-[#4B5563]">
             Sort by
           </label>
           <select
@@ -97,7 +97,7 @@ export function PartyLedger({
             name="partySort"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as PartySortKey)}
-            className="h-9 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-sm text-[#111827] focus:border-[#264182] focus:outline-none"
+            className="h-10 flex-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-base text-[#111827] focus:border-[#264182] focus:outline-none sm:h-9 sm:flex-none sm:text-sm"
           >
             <option value="pending">Pending exposure (High–Low)</option>
             <option value="issued">Total issued (High–Low)</option>
@@ -117,11 +117,11 @@ export function PartyLedger({
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-[#E5E7EB] bg-white">
-          <div className="hidden overflow-x-auto md:block">
+        <div className="overflow-hidden rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-[#264182] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+          <div className="hidden overflow-x-auto lg:block">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[#E5E7EB] bg-[#F8F9FA] text-xs font-medium text-[#4B5563]">
+                <tr className="border-b border-[#DCE3EC] bg-[#F1F5F9] text-xs font-medium text-[#4B5563]">
                   <th className="py-2.5 pr-4 pl-5 whitespace-nowrap">Payee / Party</th>
                   <th className="px-4 py-2.5 text-right whitespace-nowrap">Total Issued</th>
                   <th className="px-4 py-2.5 text-right whitespace-nowrap">Cleared</th>
@@ -201,10 +201,10 @@ export function PartyLedger({
             </table>
           </div>
 
-          {/* Mobile Cards */}
-          <ul role="list" className="divide-y divide-[#E5E7EB] md:hidden">
+          {/* Mobile / Tablet Cards */}
+          <ul role="list" className="divide-y divide-[#DCE3EC] lg:hidden">
             {filteredParties.map((party) => (
-              <li key={party.partyKey} className="p-4">
+              <li key={party.partyKey} className="p-3.5 sm:p-4">
                 <button
                   type="button"
                   onClick={() => setActivePartyKey(party.partyKey)}
@@ -221,22 +221,22 @@ export function PartyLedger({
                     <ChevronRight className="mt-1 size-4 shrink-0 text-[#4B5563]" />
                   </div>
 
-                  <div className="mt-3 grid grid-cols-3 gap-2 rounded-md bg-[#F8F9FA] p-2.5 text-xs ring-1 ring-inset ring-[#E5E7EB] tabular-nums">
-                    <div>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5 rounded-md bg-[#F8F9FA] p-3 text-xs ring-1 ring-inset ring-[#E5E7EB] tabular-nums sm:grid-cols-3">
+                    <div className="col-span-2 min-w-0 sm:col-span-1">
                       <div className="text-[#4B5563]">Issued</div>
-                      <div className="mt-0.5 font-semibold text-[#111827]">
+                      <div className="mt-0.5 truncate text-sm font-semibold text-[#111827] sm:text-xs">
                         {formatINR(party.totalIssuedAmount)}
                       </div>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[#4B5563]">Cleared</div>
-                      <div className="mt-0.5 font-semibold text-emerald-800">
+                      <div className="mt-0.5 truncate text-sm font-semibold text-emerald-800 sm:text-xs">
                         {formatINR(party.clearedAmount)}
                       </div>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[#4B5563]">Pending</div>
-                      <div className="mt-0.5 font-semibold text-amber-800">
+                      <div className="mt-0.5 truncate text-sm font-semibold text-amber-800 sm:text-xs">
                         {formatINR(party.pendingAmount)}
                       </div>
                     </div>
@@ -269,9 +269,9 @@ export function PartyLedger({
             role="dialog"
             aria-modal="true"
             aria-labelledby="party-drawer-title"
-            className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-[#E5E7EB] bg-white"
+            className="relative z-10 flex h-dvh w-full max-w-xl flex-col border-l border-[#E5E7EB] bg-white pb-[env(safe-area-inset-bottom)]"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-5 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-4 py-4 sm:px-5">
               <div className="min-w-0">
                 <h2 id="party-drawer-title" className="truncate text-base font-semibold text-[#111827]">
                   {activeParty.payeeName}
@@ -291,24 +291,28 @@ export function PartyLedger({
                     setActivePartyKey(null);
                     onNewChequeForParty(name);
                   }}
-                  className="inline-flex h-8 items-center gap-1 rounded-md bg-[#264182] px-2.5 text-xs font-medium text-white hover:bg-[#1E3469]"
+                  className="inline-flex h-9 items-center gap-1 rounded-md bg-[#264182] px-3 text-sm font-medium text-white hover:bg-[#1E3469] sm:h-8 sm:px-2.5 sm:text-xs"
                 >
-                  <Plus className="size-3.5" />
+                  <Plus className="size-4 sm:size-3.5" />
                   <span>New Cheque</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActivePartyKey(null)}
                   aria-label="Close party history"
-                  className="rounded-md p-1.5 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+                  className="relative rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] sm:p-1.5"
                 >
+                  <span
+                    className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
+                    aria-hidden="true"
+                  />
                   <X className="size-5" />
                 </button>
               </div>
             </div>
 
             {/* Party Summary Bar */}
-            <div className="grid grid-cols-2 gap-3 border-b border-[#E5E7EB] bg-[#F8F9FA] px-5 py-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 border-b border-[#E5E7EB] bg-[#F8F9FA] px-4 py-3 sm:grid-cols-4 sm:px-5">
               <div>
                 <div className="text-xs text-[#4B5563]">Total Issued</div>
                 <div className="mt-0.5 text-sm font-semibold text-[#111827] tabular-nums">
@@ -336,54 +340,62 @@ export function PartyLedger({
             </div>
 
             {/* Chronological Cheque List */}
-            <div className="flex-1 overflow-y-auto px-5 py-4">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
               <ul role="list" className="divide-y divide-[#E5E7EB] rounded-md border border-[#E5E7EB]">
                 {activeParty.cheques.map((cheque) => {
-                  const bank = accountsMap.get(cheque.bankAccountId);
                   return (
-                    <li key={cheque.id} className="px-4 py-3">
+                    <li
+                      key={cheque.id}
+                      onClick={() => {
+                        setActivePartyKey(null);
+                        onViewDetails(cheque);
+                      }}
+                      className="cursor-pointer px-3.5 py-3 transition-colors hover:bg-[#F8F9FA] sm:px-4"
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-[#111827] tabular-nums">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActivePartyKey(null);
+                                onViewDetails(cheque);
+                              }}
+                              className="font-semibold text-[#111827] tabular-nums hover:text-[#264182]"
+                            >
                               #{cheque.chequeNumber}
-                            </span>
+                            </button>
                             <StatusPill status={cheque.status} />
-                            <span className="text-xs text-[#4B5563]">
-                              {bank?.name ?? cheque.bankAccountId}
-                            </span>
                           </div>
                           <div className="mt-1 text-xs text-[#4B5563] tabular-nums">
-                            Due {formatDateIN(cheque.chequeDate)} · Issued{' '}
-                            {formatDateIN(cheque.issueDate)}
+                            Due {formatDateIN(cheque.chequeDate)}
                             {cheque.clearedDate
                               ? ` · Cleared ${formatDateIN(cheque.clearedDate)}`
                               : ''}
                           </div>
-                          {cheque.notes && (
-                            <p className="mt-1 text-xs text-[#4B5563]">{cheque.notes}</p>
-                          )}
-                          {cheque.status === 'bounced' && cheque.bounceReason && (
-                            <p className="mt-1 text-xs text-rose-700">
-                              Bounce reason: {cheque.bounceReason}
-                              {cheque.bounceDate ? ` (${formatDateIN(cheque.bounceDate)})` : ''}
-                            </p>
-                          )}
                         </div>
 
-                        <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex shrink-0 flex-col items-end gap-1.5"
+                        >
                           <span className="text-sm font-semibold text-[#111827] tabular-nums">
                             {formatINR(cheque.amount)}
                           </span>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
                             {cheque.photoDataUrl && (
                               <button
                                 type="button"
                                 onClick={() => onViewPhoto(cheque)}
                                 title="View Photo"
-                                className="rounded-md border border-[#E5E7EB] p-1 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+                                className="relative rounded-md border border-[#E5E7EB] p-1.5 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] sm:p-1"
                               >
-                                <ImageIcon className="size-3.5" />
+                                <span
+                                  className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,2.75rem)] -translate-1/2"
+                                  aria-hidden="true"
+                                />
+                                <ImageIcon className="size-4 sm:size-3.5" />
                               </button>
                             )}
                             <button
@@ -393,7 +405,7 @@ export function PartyLedger({
                                 onEditCheque(cheque);
                               }}
                               title="Edit Cheque"
-                              className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-1 text-xs font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+                              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E5E7EB] px-2.5 text-xs font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] sm:h-auto sm:px-2 sm:py-1"
                             >
                               <Pencil className="size-3" />
                               <span>Edit</span>

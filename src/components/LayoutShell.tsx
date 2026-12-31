@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Clock,
+  CheckCircle2,
   Database,
   FileSpreadsheet,
   FileText,
@@ -22,8 +22,7 @@ interface LayoutShellProps {
   onOpenDataModal: () => void;
   todayISO: string;
   pendingCount: number;
-  validityAlertCount: number;
-  bouncedCount: number;
+  clearedCount: number;
   children: ReactNode;
 }
 
@@ -33,7 +32,6 @@ interface NavItem {
   shortLabel: string;
   icon: typeof LayoutDashboard;
   badge?: number;
-  badgeTone?: 'neutral' | 'warning';
 }
 
 export function LayoutShell({
@@ -43,13 +41,10 @@ export function LayoutShell({
   onOpenDataModal,
   todayISO,
   pendingCount,
-  validityAlertCount,
-  bouncedCount,
+  clearedCount,
   children,
 }: LayoutShellProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-
-  const alertTotal = validityAlertCount + bouncedCount;
 
   const navItems: NavItem[] = [
     {
@@ -59,26 +54,24 @@ export function LayoutShell({
       icon: LayoutDashboard,
     },
     {
-      id: 'register',
-      label: 'Cheque Register',
-      shortLabel: 'Register',
+      id: 'pending',
+      label: 'Pending Cheques',
+      shortLabel: 'Pending',
       icon: ScrollText,
       badge: pendingCount > 0 ? pendingCount : undefined,
-      badgeTone: 'neutral',
+    },
+    {
+      id: 'cleared',
+      label: 'Cleared Cheques',
+      shortLabel: 'Cleared',
+      icon: CheckCircle2,
+      badge: clearedCount > 0 ? clearedCount : undefined,
     },
     {
       id: 'parties',
       label: 'Party Ledger',
       shortLabel: 'Parties',
       icon: Users,
-    },
-    {
-      id: 'validity',
-      label: '3-Month Validity',
-      shortLabel: 'Validity',
-      icon: Clock,
-      badge: alertTotal > 0 ? alertTotal : undefined,
-      badgeTone: 'warning',
     },
     {
       id: 'reports',
@@ -94,16 +87,16 @@ export function LayoutShell({
   };
 
   return (
-    <div className="isolate min-h-dvh bg-[#F8F9FA] text-[#111827] flex flex-col">
+    <div className="isolate min-h-dvh bg-[#EDF1F7] text-[#111827] flex flex-col">
       {/* Uncluttered sticky light-mode top bar */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#E5E7EB] bg-white">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+      <header className="no-print sticky top-0 z-30 border-b border-[#D5DCE6] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div className="flex h-14 w-full items-center justify-between gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="relative inline-flex items-center justify-center rounded-md border border-[#E5E7EB] bg-white p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] lg:hidden"
+              className="relative inline-flex size-10 items-center justify-center rounded-md border border-[#E5E7EB] bg-white text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] lg:hidden"
             >
               <span
                 className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
@@ -119,13 +112,13 @@ export function LayoutShell({
                 handleSelectNav('overview');
               }}
               aria-label="VyaparCheque Homepage"
-              className="flex shrink-0 items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] rounded-md"
+              className="flex min-w-0 items-center gap-2 sm:gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] rounded-md"
             >
               <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[#264182] text-white">
                 <FileSpreadsheet className="size-4.5" />
               </div>
-              <div>
-                <div className="text-base/5 font-semibold tracking-tight text-[#111827] whitespace-nowrap">
+              <div className="min-w-0">
+                <div className="truncate text-base/5 font-semibold tracking-tight text-[#111827]">
                   VyaparCheque
                 </div>
                 <div className="hidden text-xs/4 text-[#4B5563] whitespace-nowrap sm:block">
@@ -153,10 +146,14 @@ export function LayoutShell({
             <button
               type="button"
               onClick={onOpenNewCheque}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#264182] py-1.5 pr-2.5 pl-2 text-sm font-medium text-white select-none transition-colors hover:bg-[#1E3469] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] sm:pr-3 sm:pl-2.5"
+              aria-label="Record Cheque"
+              className="relative inline-flex size-10 items-center justify-center rounded-md bg-[#264182] text-sm font-medium text-white select-none transition-colors hover:bg-[#1E3469] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] sm:h-9 sm:w-auto sm:gap-1.5 sm:py-1.5 sm:pr-3 sm:pl-2.5"
             >
-              <Plus className="size-4 shrink-0" />
-              <span className="sm:hidden">New Cheque</span>
+              <span
+                className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
+                aria-hidden="true"
+              />
+              <Plus className="size-5 shrink-0 sm:size-4" />
               <span className="hidden sm:inline">Record Cheque</span>
             </button>
           </div>
@@ -164,11 +161,11 @@ export function LayoutShell({
       </header>
 
       {/* Main layout shell: Desktop Left Rail + Fluid Work Area */}
-      <div className="mx-auto flex w-full max-w-[1440px] flex-1">
+      <div className="flex w-full flex-1">
         {/* Clean Light Left Navigation Rail (Desktop) */}
         <aside
           aria-label="Primary navigation"
-          className="no-print hidden w-56 shrink-0 flex-col justify-between border-r border-[#E5E7EB] bg-white px-3 py-5 lg:flex"
+          className="no-print hidden w-56 shrink-0 flex-col justify-between border-r border-[#CFD8E3] bg-white px-3 py-5 lg:flex"
         >
           <nav className="flex flex-col gap-1">
             {navItems.map((item) => {
@@ -197,11 +194,9 @@ export function LayoutShell({
                   {item.badge !== undefined && (
                     <span
                       className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums ${
-                        item.badgeTone === 'warning'
-                          ? 'bg-orange-50 text-orange-800 ring-1 ring-inset ring-orange-200'
-                          : isActive
-                            ? 'bg-white text-[#264182] ring-1 ring-inset ring-[#C7D2FE]'
-                            : 'bg-[#F8F9FA] text-[#4B5563] ring-1 ring-inset ring-[#E5E7EB]'
+                        isActive
+                          ? 'bg-white text-[#264182] ring-1 ring-inset ring-[#C7D2FE]'
+                          : 'bg-[#F8F9FA] text-[#4B5563] ring-1 ring-inset ring-[#E5E7EB]'
                       }`}
                     >
                       {item.badge}
@@ -237,7 +232,7 @@ export function LayoutShell({
               role="dialog"
               aria-modal="true"
               aria-label="Navigation menu"
-              className="relative flex w-72 max-w-[85vw] flex-col justify-between border-r border-[#E5E7EB] bg-white p-4"
+              className="relative flex h-dvh w-72 max-w-[85vw] flex-col justify-between overflow-y-auto overscroll-contain border-r border-[#E5E7EB] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
             >
               <div>
                 <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
@@ -248,7 +243,7 @@ export function LayoutShell({
                     <div>
                       <div className="text-sm font-semibold text-[#111827]">VyaparCheque</div>
                       <div className="text-xs text-[#4B5563] tabular-nums">
-                        {formatDateIN(todayISO)}
+                        As of {formatDateIN(todayISO)}
                       </div>
                     </div>
                   </div>
@@ -256,8 +251,12 @@ export function LayoutShell({
                     type="button"
                     onClick={() => setMobileDrawerOpen(false)}
                     aria-label="Close navigation menu"
-                    className="rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+                    className="relative rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
                   >
+                    <span
+                      className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
+                      aria-hidden="true"
+                    />
                     <X className="size-5" />
                   </button>
                 </div>
@@ -271,7 +270,7 @@ export function LayoutShell({
                         key={item.id}
                         type="button"
                         onClick={() => handleSelectNav(item.id)}
-                        className={`flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left text-base font-medium transition-colors ${
+                        className={`flex min-h-11 w-full items-center justify-between rounded-md px-3 py-2.5 text-left text-base font-medium transition-colors ${
                           isActive
                             ? 'bg-[#EEF2FA] text-[#264182]'
                             : 'text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]'
@@ -282,13 +281,7 @@ export function LayoutShell({
                           <span>{item.label}</span>
                         </span>
                         {item.badge !== undefined && (
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-xs font-medium tabular-nums ${
-                              item.badgeTone === 'warning'
-                                ? 'bg-orange-50 text-orange-800 ring-1 ring-inset ring-orange-200'
-                                : 'bg-[#F8F9FA] text-[#4B5563] ring-1 ring-inset ring-[#E5E7EB]'
-                            }`}
-                          >
+                          <span className="rounded-md bg-[#F8F9FA] px-2 py-0.5 text-xs font-medium text-[#4B5563] ring-1 ring-inset ring-[#E5E7EB] tabular-nums">
                             {item.badge}
                           </span>
                         )}
@@ -298,14 +291,14 @@ export function LayoutShell({
                 </nav>
               </div>
 
-              <div className="border-t border-[#E5E7EB] pt-3">
+              <div className="mt-4 border-t border-[#E5E7EB] pt-3">
                 <button
                   type="button"
                   onClick={() => {
                     setMobileDrawerOpen(false);
                     onOpenDataModal();
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm font-medium text-[#111827] hover:bg-[#F8F9FA]"
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm font-medium text-[#111827] hover:bg-[#F8F9FA]"
                 >
                   <Database className="size-4 text-[#4B5563]" />
                   <span>Backup, Restore &amp; Reset</span>
@@ -316,15 +309,15 @@ export function LayoutShell({
         )}
 
         {/* Main Content Surface */}
-        <main className="print-clean min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 lg:px-6 lg:py-6 lg:pb-10">
-          {children}
+        <main className="print-clean min-w-0 flex-1 px-3 py-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-5 lg:px-6 lg:py-6 lg:pb-10">
+          <div className="mx-auto w-full max-w-[1440px]">{children}</div>
         </main>
       </div>
 
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#E5E7EB] bg-white lg:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#CFD8E3] bg-white shadow-[0_-1px_3px_rgba(15,23,42,0.05)] pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <div className="grid grid-cols-5">
           {navItems.map((item) => {
@@ -347,12 +340,12 @@ export function LayoutShell({
                   />
                 )}
                 <div className="relative">
-                  <Icon className="size-4.5 shrink-0" />
+                  <Icon className="size-5 shrink-0 sm:size-4.5" />
                   {item.badge !== undefined && (
                     <span
-                      className={`absolute -top-1.5 -right-2.5 inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-4 font-semibold tabular-nums ${
-                        item.badgeTone === 'warning'
-                          ? 'bg-orange-600 text-white'
+                      className={`absolute -top-1.5 -right-3 inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-4 font-semibold tabular-nums ${
+                        isActive
+                          ? 'bg-[#264182] text-white'
                           : 'bg-[#E5E7EB] text-[#111827]'
                       }`}
                     >

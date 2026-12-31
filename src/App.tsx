@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { BounceModal } from './components/BounceModal';
 import { CashflowOverview } from './components/CashflowOverview';
+import { ChequeDetailModal } from './components/ChequeDetailModal';
 import { ChequeFormDrawer, type DrawerMode } from './components/ChequeFormDrawer';
 import { ChequeRegister } from './components/ChequeRegister';
 import { DataBackupModal } from './components/DataBackupModal';
@@ -9,18 +10,15 @@ import { LayoutShell } from './components/LayoutShell';
 import { PartyLedger } from './components/PartyLedger';
 import { PhotoPreviewModal } from './components/PhotoPreviewModal';
 import { ReportsView } from './components/ReportsView';
-import { ValidityAlerts } from './components/ValidityAlerts';
 import { useChequeLedger } from './hooks/useChequeLedger';
-import type { AppView, ChequeFilterState, ChequeRecord } from './types/cheque';
-import { getTodayISO, isExpiringOrExpiredPending } from './utils/cashflow';
+import type { AppView, ChequeFilterState, ChequeRecord, ChequeStatus } from './types/cheque';
+import { getTodayISO } from './utils/cashflow';
 
 const DEFAULT_FILTERS: ChequeFilterState = {
   search: '',
   status: 'all',
-  bankAccountId: 'all',
   dateFrom: '',
   dateTo: '',
-  expiringSoonOnly: false,
   overdueOnly: false,
 };
 
@@ -33,8 +31,7 @@ interface DrawerState {
 
 export function App() {
   const {
-    bankAccounts,
-    accountsMap,
+    bankBalance,
     cheques,
     knownParties,
     isLoading,
@@ -47,7 +44,8 @@ export function App() {
     markChequesClearedBulk,
     deleteCheque,
     updateBankBalance,
-    resetDemoData,
+    loadTestData,
+    clearLedgerData,
     exportBackupJson,
     importBackupJson,
   } = useChequeLedger();
@@ -56,8 +54,10 @@ export function App() {
 
   const [activeView, setActiveView] = useState<AppView>('overview');
   const [filters, setFilters] = useState<ChequeFilterState>(DEFAULT_FILTERS);
+  const [reportStatus, setReportStatus] = useState<ChequeStatus | 'all'>('all');
   const [drawerState, setDrawerState] = useState<DrawerState | null>(null);
   const [bounceTarget, setBounceTarget] = useState<ChequeRecord | null>(null);
+  const [detailTarget, setDetailTarget] = useState<ChequeRecord | null>(null);
   const [photoTarget, setPhotoTarget] = useState<ChequeRecord | null>(null);
   const [dataModalOpen, setDataModalOpen] = useState(false);
 
@@ -66,23 +66,27 @@ export function App() {
     [cheques]
   );
 
-  const validityAlertCount = useMemo(
-    () => cheques.filter((c) => isExpiringOrExpiredPending(c, todayISO)).length,
-    [cheques, todayISO]
-  );
-
-  const bouncedCount = useMemo(
-    () => cheques.filter((c) => c.status === 'bounced').length,
+  const clearedCount = useMemo(
+    () => cheques.filter((c) => c.status === 'cleared').length,
     [cheques]
   );
+
+  const handleSelectView = (view: AppView) => {
+    setFilters(DEFAULT_FILTERS);
+    setReportStatus('all');
+    setActiveView(view);
+  };
 
   const handleNavigateWithFilter = (
     view: AppView,
     partialFilter?: Partial<ChequeFilterState>
   ) => {
-    if (partialFilter) {
-      setFilters({ ...DEFAULT_FILTERS, ...partialFilter });
+    if (view === 'reports') {
+      setReportStatus(partialFilter?.status ?? 'all');
+      setActiveView('reports');
+      return;
     }
+    setFilters({ ...DEFAULT_FILTERS, ...partialFilter });
     setActiveView(view);
   };
 
@@ -97,13 +101,12 @@ export function App() {
   return (
     <LayoutShell
       activeView={activeView}
-      onChangeView={setActiveView}
+      onChangeView={handleSelectView}
       onOpenNewCheque={() => openNewChequeDrawer()}
       onOpenDataModal={() => setDataModalOpen(true)}
       todayISO={todayISO}
       pendingCount={pendingCount}
-      validityAlertCount={validityAlertCount}
-      bouncedCount={bouncedCount}
+      clearedCount={clearedCount}
     >
       {isLoading ? (
         <div className="rounded-lg border border-[#E5E7EB] bg-white px-6 py-12 text-center text-sm text-[#4B5563]">
@@ -113,8 +116,7 @@ export function App() {
         <>
           {activeView === 'overview' && (
             <CashflowOverview
-              bankAccounts={bankAccounts}
-              accountsMap={accountsMap}
+              bankBalance={bankBalance}
               cheques={cheques}
               todayISO={todayISO}
               onUpdateBalance={updateBankBalance}
@@ -122,15 +124,16 @@ export function App() {
               onMarkBounced={(chq) => setBounceTarget(chq)}
               onMarkCancelled={(chq) => void markChequeCancelled(chq)}
               onEditCheque={(chq) => setDrawerState({ mode: 'edit', cheque: chq })}
+              onViewDetails={(chq) => setDetailTarget(chq)}
               onScheduleForDate={(dateISO) => openNewChequeDrawer({ defaultDate: dateISO })}
               onNavigateWithFilter={handleNavigateWithFilter}
             />
           )}
 
-          {activeView === 'register' && (
+          {(activeView === 'pending' || activeView === 'cleared') && (
             <ChequeRegister
-              bankAccounts={bankAccounts}
-              accountsMap={accountsMap}
+              key={activeView}
+              viewMode={activeView}
               cheques={cheques}
               todayISO={todayISO}
               filters={filters}
@@ -140,6 +143,7 @@ export function App() {
               onEdit={(chq) => setDrawerState({ mode: 'edit', cheque: chq })}
               onDuplicate={(chq) => setDrawerState({ mode: 'duplicate', cheque: chq })}
               onViewPhoto={(chq) => setPhotoTarget(chq)}
+              onViewDetails={(chq) => setDetailTarget(chq)}
               onMarkCleared={(chq) => void markChequeCleared(chq)}
               onMarkBounced={(chq) => setBounceTarget(chq)}
               onMarkClearedBulk={markChequesClearedBulk}
@@ -150,31 +154,20 @@ export function App() {
           {activeView === 'parties' && (
             <PartyLedger
               cheques={cheques}
-              accountsMap={accountsMap}
               onNewChequeForParty={(payeeName) => openNewChequeDrawer({ defaultPayee: payeeName })}
               onEditCheque={(chq) => setDrawerState({ mode: 'edit', cheque: chq })}
               onViewPhoto={(chq) => setPhotoTarget(chq)}
-            />
-          )}
-
-          {activeView === 'validity' && (
-            <ValidityAlerts
-              cheques={cheques}
-              accountsMap={accountsMap}
-              todayISO={todayISO}
-              onMarkCleared={(chq) => void markChequeCleared(chq)}
-              onMarkCancelled={(chq) => void markChequeCancelled(chq)}
-              onReissue={(chq) => setDrawerState({ mode: 'reissue', cheque: chq })}
-              onEdit={(chq) => setDrawerState({ mode: 'edit', cheque: chq })}
+              onViewDetails={(chq) => setDetailTarget(chq)}
             />
           )}
 
           {activeView === 'reports' && (
             <ReportsView
-              bankAccounts={bankAccounts}
-              accountsMap={accountsMap}
               cheques={cheques}
               todayISO={todayISO}
+              status={reportStatus}
+              onChangeStatus={setReportStatus}
+              onViewDetails={(chq) => setDetailTarget(chq)}
             />
           )}
         </>
@@ -188,7 +181,6 @@ export function App() {
           defaultChequeDate={drawerState.defaultDate}
           defaultPayee={drawerState.defaultPayee}
           todayISO={todayISO}
-          bankAccounts={bankAccounts}
           existingCheques={cheques}
           knownParties={knownParties}
           onSave={saveCheque}
@@ -206,23 +198,37 @@ export function App() {
         />
       )}
 
+      {/* Cheque Full Details Modal */}
+      {detailTarget && (
+        <ChequeDetailModal
+          cheque={detailTarget}
+          todayISO={todayISO}
+          onMarkCleared={(chq) => void markChequeCleared(chq)}
+          onMarkBounced={(chq) => setBounceTarget(chq)}
+          onMarkCancelled={(chq) => void markChequeCancelled(chq)}
+          onEdit={(chq) => setDrawerState({ mode: 'edit', cheque: chq })}
+          onDuplicate={(chq) => setDrawerState({ mode: 'duplicate', cheque: chq })}
+          onDelete={deleteCheque}
+          onClose={() => setDetailTarget(null)}
+        />
+      )}
+
       {/* Cheque Leaf Photo Preview */}
       {photoTarget && (
         <PhotoPreviewModal
           cheque={photoTarget}
-          bankAccount={accountsMap.get(photoTarget.bankAccountId)}
           onClose={() => setPhotoTarget(null)}
         />
       )}
 
-      {/* JSON Backup / Import / Reset Demo Modal */}
+      {/* JSON Backup / Import / Clear Data Modal */}
       {dataModalOpen && (
         <DataBackupModal
           totalCheques={cheques.length}
-          totalAccounts={bankAccounts.length}
           onExportJson={exportBackupJson}
           onImportJson={importBackupJson}
-          onResetDemo={resetDemoData}
+          onLoadTestData={loadTestData}
+          onClearData={clearLedgerData}
           onClose={() => setDataModalOpen(false)}
         />
       )}
@@ -232,7 +238,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`no-print fixed right-4 bottom-20 z-50 flex max-w-sm items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm font-medium lg:bottom-5 ${
+          className={`no-print fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 flex items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm font-medium sm:inset-x-auto sm:right-4 sm:max-w-sm lg:bottom-5 ${
             toast.kind === 'error'
               ? 'border-rose-200 bg-rose-50 text-rose-900'
               : toast.kind === 'info'

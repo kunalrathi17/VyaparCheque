@@ -30,14 +30,6 @@ export function StatusPill({ status }: { status: ChequeStatus }) {
   );
 }
 
-export function ExpiryWarningPill({ label }: { label: string }) {
-  return (
-    <span className="inline-flex items-center rounded-md bg-orange-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-orange-800 ring-1 ring-inset ring-orange-200 tabular-nums">
-      {label}
-    </span>
-  );
-}
-
 export function TimingPill({
   category,
   label,

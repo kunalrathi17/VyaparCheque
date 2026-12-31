@@ -1,6 +1,5 @@
 import type {
-  AccountCoverage,
-  BankAccount,
+  BankCoverageSummary,
   ChequeFilterState,
   ChequeRecord,
   DailyPayoutSlot,
@@ -8,8 +7,6 @@ import type {
   MonthlyReportRow,
   PartySummary,
   TimingCategory,
-  TotalCoverageSummary,
-  ValidityState,
 } from '../types/cheque';
 
 const MONTH_NAMES_SHORT = [
@@ -147,109 +144,35 @@ export function getTimingStatus(cheque: ChequeRecord, todayISO: string): TimingI
   return {
     category: 'post_dated',
     daysOffset: offset,
-    label: `Post-dated · in ${offset}d`,
+    label: `Due in ${offset}d`,
   };
-}
-
-export interface ValidityInfo {
-  state: ValidityState;
-  ageDays: number;
-  daysRemaining: number;
-  daysPastExpiry: number;
-  label: string;
-}
-
-export function getChequeValidityInfo(cheque: ChequeRecord, todayISO: string): ValidityInfo {
-  const ageDays = diffDaysISO(cheque.chequeDate, todayISO);
-  if (ageDays < 0) {
-    return {
-      state: 'not_due',
-      ageDays,
-      daysRemaining: 90,
-      daysPastExpiry: 0,
-      label: 'Post-dated',
-    };
-  }
-  if (ageDays >= 90) {
-    const past = ageDays - 90;
-    return {
-      state: 'expired',
-      ageDays,
-      daysRemaining: 0,
-      daysPastExpiry: past,
-      label: past === 0 ? 'Expires today (90d)' : `Expired · ${past}d past 90d`,
-    };
-  }
-  const remaining = 90 - ageDays;
-  if (ageDays >= 75) {
-    return {
-      state: 'expiring_soon',
-      ageDays,
-      daysRemaining: remaining,
-      daysPastExpiry: 0,
-      label: `Expires in ${remaining}d`,
-    };
-  }
-  if (ageDays >= 60) {
-    return {
-      state: 'watch',
-      ageDays,
-      daysRemaining: remaining,
-      daysPastExpiry: 0,
-      label: `${ageDays}d old · ${remaining}d left`,
-    };
-  }
-  return {
-    state: 'fresh',
-    ageDays,
-    daysRemaining: remaining,
-    daysPastExpiry: 0,
-    label: `${ageDays}d old`,
-  };
-}
-
-export function isExpiringOrExpiredPending(cheque: ChequeRecord, todayISO: string): boolean {
-  if (cheque.status !== 'pending') return false;
-  const age = diffDaysISO(cheque.chequeDate, todayISO);
-  return age >= 75;
 }
 
 export function computeKpiSummary(cheques: ChequeRecord[], todayISO: string): KpiSummary {
-  const day6ISO = addDaysISO(todayISO, 6);
   const currentMonth = todayISO.slice(0, 7);
 
   let dueTodayAmount = 0;
   let dueTodayCount = 0;
-  let next7DaysAmount = 0;
-  let next7DaysCount = 0;
+  let pendingAmount = 0;
+  let pendingCount = 0;
   let overdueAmount = 0;
   let overdueCount = 0;
   let clearedThisMonthAmount = 0;
   let clearedThisMonthCount = 0;
   let bouncedAmount = 0;
   let bouncedCount = 0;
-  let expiringSoonCount = 0;
-  let expiredPendingCount = 0;
 
   for (const cheque of cheques) {
     if (cheque.status === 'pending') {
+      pendingAmount += cheque.amount;
+      pendingCount += 1;
       if (cheque.chequeDate === todayISO) {
         dueTodayAmount += cheque.amount;
         dueTodayCount += 1;
       }
-      if (cheque.chequeDate >= todayISO && cheque.chequeDate <= day6ISO) {
-        next7DaysAmount += cheque.amount;
-        next7DaysCount += 1;
-      }
       if (cheque.chequeDate < todayISO) {
         overdueAmount += cheque.amount;
         overdueCount += 1;
-      }
-      const age = diffDaysISO(cheque.chequeDate, todayISO);
-      if (age >= 90) {
-        expiredPendingCount += 1;
-      } else if (age >= 75) {
-        expiringSoonCount += 1;
       }
     } else if (cheque.status === 'cleared') {
       const effectiveMonth = (cheque.clearedDate || cheque.chequeDate).slice(0, 7);
@@ -266,84 +189,61 @@ export function computeKpiSummary(cheques: ChequeRecord[], todayISO: string): Kp
   return {
     dueTodayAmount,
     dueTodayCount,
-    next7DaysAmount,
-    next7DaysCount,
+    pendingAmount,
+    pendingCount,
     overdueAmount,
     overdueCount,
     clearedThisMonthAmount,
     clearedThisMonthCount,
     bouncedAmount,
     bouncedCount,
-    expiringSoonCount,
-    expiredPendingCount,
   };
 }
 
 export function computeBankCoverage(
-  accounts: BankAccount[],
+  bankBalance: number,
   cheques: ChequeRecord[],
-  todayISO: string
-): TotalCoverageSummary {
-  const day2ISO = addDaysISO(todayISO, 2);
-  const day6ISO = addDaysISO(todayISO, 6);
+  todayISO: string,
+  selectedDate: string
+): BankCoverageSummary {
+  const currentBalance = Number.isFinite(bankBalance) && bankBalance >= 0 ? bankBalance : 0;
 
-  const accountCoverages: AccountCoverage[] = accounts.map((account) => {
-    let threeDayCommitment = 0;
-    let threeDayCount = 0;
-    let sevenDayCommitment = 0;
-    let sevenDayCount = 0;
-    let overdueCommitment = 0;
-    let overdueCount = 0;
+  let scheduledForDayAmount = 0;
+  let scheduledForDayCount = 0;
+  let overdueAmount = 0;
+  let overdueCount = 0;
+  let chequesGivenAmount = 0;
+  let chequesGivenCount = 0;
 
-    for (const cheque of cheques) {
-      if (cheque.bankAccountId !== account.id || cheque.status !== 'pending') continue;
-      if (cheque.chequeDate < todayISO) {
-        overdueCommitment += cheque.amount;
-        overdueCount += 1;
-      } else {
-        if (cheque.chequeDate <= day2ISO) {
-          threeDayCommitment += cheque.amount;
-          threeDayCount += 1;
-        }
-        if (cheque.chequeDate <= day6ISO) {
-          sevenDayCommitment += cheque.amount;
-          sevenDayCount += 1;
-        }
-      }
+  for (const cheque of cheques) {
+    if (cheque.status !== 'pending') continue;
+    const isForSelectedDay = cheque.chequeDate === selectedDate;
+    const isOverdue = cheque.chequeDate < todayISO;
+
+    if (isForSelectedDay) {
+      scheduledForDayAmount += cheque.amount;
+      scheduledForDayCount += 1;
     }
-
-    return {
-      account,
-      threeDayCommitment,
-      threeDayCount,
-      threeDayVariance: account.currentBalance - threeDayCommitment,
-      sevenDayCommitment,
-      sevenDayCount,
-      sevenDayVariance: account.currentBalance - sevenDayCommitment,
-      overdueCommitment,
-      overdueCount,
-    };
-  });
-
-  const totalBalance = accountCoverages.reduce((sum, item) => sum + item.account.currentBalance, 0);
-  const threeDayCommitment = accountCoverages.reduce((sum, item) => sum + item.threeDayCommitment, 0);
-  const threeDayCount = accountCoverages.reduce((sum, item) => sum + item.threeDayCount, 0);
-  const sevenDayCommitment = accountCoverages.reduce((sum, item) => sum + item.sevenDayCommitment, 0);
-  const sevenDayCount = accountCoverages.reduce((sum, item) => sum + item.sevenDayCount, 0);
-  const overdueCommitment = accountCoverages.reduce((sum, item) => sum + item.overdueCommitment, 0);
-  const overdueCount = accountCoverages.reduce((sum, item) => sum + item.overdueCount, 0);
+    if (isOverdue) {
+      overdueAmount += cheque.amount;
+      overdueCount += 1;
+    }
+    if (isForSelectedDay || isOverdue) {
+      chequesGivenAmount += cheque.amount;
+      chequesGivenCount += 1;
+    }
+  }
 
   return {
-    totalBalance,
-    threeDayCommitment,
-    threeDayCount,
-    threeDayVariance: totalBalance - threeDayCommitment,
-    sevenDayCommitment,
-    sevenDayCount,
-    sevenDayVariance: totalBalance - sevenDayCommitment,
-    overdueCommitment,
+    selectedDate,
+    currentBalance,
+    scheduledForDayAmount,
+    scheduledForDayCount,
+    overdueAmount,
     overdueCount,
-    accounts: accountCoverages,
+    chequesGivenAmount,
+    chequesGivenCount,
+    balanceAfterCheques: currentBalance - chequesGivenAmount,
   };
 }
 
@@ -401,7 +301,6 @@ export function getPayoutSlotForDate(cheques: ChequeRecord[], dateISO: string): 
 export function filterCheques(
   cheques: ChequeRecord[],
   filters: ChequeFilterState,
-  accountsMap: Map<string, BankAccount>,
   todayISO: string
 ): ChequeRecord[] {
   const query = filters.search.trim().toLowerCase();
@@ -410,27 +309,19 @@ export function filterCheques(
     if (filters.status !== 'all' && cheque.status !== filters.status) {
       return false;
     }
-    if (filters.bankAccountId !== 'all' && cheque.bankAccountId !== filters.bankAccountId) {
-      return false;
-    }
     if (filters.dateFrom && cheque.chequeDate < filters.dateFrom) {
       return false;
     }
     if (filters.dateTo && cheque.chequeDate > filters.dateTo) {
       return false;
     }
-    if (filters.expiringSoonOnly && !isExpiringOrExpiredPending(cheque, todayISO)) {
-      return false;
-    }
     if (filters.overdueOnly && !(cheque.status === 'pending' && cheque.chequeDate < todayISO)) {
       return false;
     }
     if (query) {
-      const bankName = accountsMap.get(cheque.bankAccountId)?.name ?? '';
       const haystack = [
         cheque.chequeNumber,
         cheque.payeeName,
-        bankName,
         cheque.notes,
         cheque.bounceReason ?? '',
       ]
@@ -562,12 +453,10 @@ function sanitizeCsvCell(value: string | number): string {
 
 export function generateChequesCSV(
   cheques: ChequeRecord[],
-  accountsMap: Map<string, BankAccount>,
   options?: { includeMonthlySummary?: boolean }
 ): string {
   const headers = [
     'Cheque No',
-    'Bank Account',
     'Payee Name',
     'Amount (INR)',
     'Issue Date',
@@ -581,7 +470,6 @@ export function generateChequesCSV(
 
   const rows = cheques.map((cheque) => [
     cheque.chequeNumber,
-    accountsMap.get(cheque.bankAccountId)?.name ?? cheque.bankAccountId,
     cheque.payeeName,
     cheque.amount.toFixed(2),
     cheque.issueDate,

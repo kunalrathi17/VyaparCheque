@@ -16,8 +16,6 @@ const COMMON_BOUNCE_REASONS = [
   'Exceeds Arrangement',
   'Stop Payment',
   'Refer to Drawer',
-  'Stale / Outdated Cheque',
-  'Account Closed',
 ];
 
 export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModalProps) {
@@ -43,7 +41,7 @@ export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModa
   };
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="no-print fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div
         className="fixed inset-0 bg-[#111827]/30"
         aria-hidden="true"
@@ -54,16 +52,16 @@ export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModa
         role="dialog"
         aria-modal="true"
         aria-labelledby="bounce-modal-title"
-        className="relative z-10 w-full max-w-md rounded-lg border border-[#E5E7EB] bg-white"
+        className="relative z-10 max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border border-[#E5E7EB] bg-white pb-[env(safe-area-inset-bottom)] sm:max-w-md sm:rounded-lg"
       >
-        <div className="flex items-start justify-between border-b border-[#E5E7EB] px-5 py-4">
-          <div className="flex items-start gap-2.5">
+        <div className="flex items-start justify-between border-b border-[#E5E7EB] px-4 py-4 sm:px-5">
+          <div className="flex min-w-0 items-start gap-2.5">
             <XCircle className="mt-0.5 size-5 shrink-0 text-rose-700" />
-            <div>
+            <div className="min-w-0">
               <h2 id="bounce-modal-title" className="text-base font-semibold text-[#111827]">
                 Mark Cheque Bounced
               </h2>
-              <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
+              <p className="mt-0.5 truncate text-xs text-[#4B5563] tabular-nums">
                 #{cheque.chequeNumber} · {cheque.payeeName} · {formatINR(cheque.amount)}
               </p>
             </div>
@@ -72,13 +70,17 @@ export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModa
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1.5 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+            className="relative shrink-0 rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] sm:p-1.5"
           >
+            <span
+              className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
+              aria-hidden="true"
+            />
             <X className="size-4.5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
+        <form onSubmit={handleSubmit} className="space-y-4 px-4 py-4 sm:px-5">
           <div className="rounded-md bg-[#F8F9FA] px-3 py-2 text-xs text-[#4B5563] ring-1 ring-inset ring-[#E5E7EB] tabular-nums">
             Cheque date: <span className="font-medium text-[#111827]">{formatDateIN(cheque.chequeDate)}</span>
           </div>
@@ -94,7 +96,7 @@ export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModa
               required
               value={bounceDate}
               onChange={(e) => setBounceDate(e.target.value)}
-              className="mt-1.5 h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none"
+              className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
             />
           </div>
 
@@ -114,7 +116,7 @@ export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModa
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setBounceReason(preset)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors sm:px-2.5 sm:py-1 sm:text-xs ${
                       selected
                         ? 'bg-rose-50 text-rose-800 ring-1 ring-inset ring-rose-300'
                         : 'bg-[#F8F9FA] text-[#4B5563] ring-1 ring-inset ring-[#E5E7EB] hover:bg-[#F3F4F6]'
@@ -133,7 +135,7 @@ export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModa
               value={bounceReason}
               onChange={(e) => setBounceReason(e.target.value)}
               placeholder="Enter reason from return memo"
-              className="mt-2 h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none"
+              className="mt-2 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
             />
           </div>
 
@@ -147,14 +149,14 @@ export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModa
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-md border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+              className="h-11 flex-1 rounded-md border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] sm:h-9 sm:flex-none"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="h-9 rounded-md bg-rose-700 px-3.5 text-sm font-medium text-white hover:bg-rose-800 disabled:opacity-50"
+              className="h-11 flex-1 rounded-md bg-rose-700 px-3.5 text-sm font-medium text-white hover:bg-rose-800 disabled:opacity-50 sm:h-9 sm:flex-none"
             >
               {isSubmitting ? 'Saving…' : 'Confirm Bounced'}
             </button>

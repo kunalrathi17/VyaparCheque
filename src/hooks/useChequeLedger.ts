@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { chequeStore } from '../services/chequeStore';
-import type { BankAccount, ChequeInput, ChequeRecord } from '../types/cheque';
+import type { ChequeInput, ChequeRecord } from '../types/cheque';
 import { getTodayISO } from '../utils/cashflow';
 
 export interface ToastNotice {
@@ -10,7 +10,7 @@ export interface ToastNotice {
 }
 
 export function useChequeLedger() {
-  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [bankBalance, setBankBalance] = useState<number>(0);
   const [cheques, setCheques] = useState<ChequeRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [toast, setToast] = useState<ToastNotice | null>(null);
@@ -37,7 +37,7 @@ export function useChequeLedger() {
       .loadLedger()
       .then((data) => {
         if (!active) return;
-        setBankAccounts(data.bankAccounts);
+        setBankBalance(data.bankBalance);
         setCheques(data.cheques);
       })
       .catch((err) => {
@@ -51,10 +51,6 @@ export function useChequeLedger() {
       active = false;
     };
   }, [showToast]);
-
-  const accountsMap = useMemo(() => {
-    return new Map(bankAccounts.map((acc) => [acc.id, acc]));
-  }, [bankAccounts]);
 
   const knownParties = useMemo(() => {
     const seen = new Map<string, string>();
@@ -73,7 +69,7 @@ export function useChequeLedger() {
       try {
         const saved = await chequeStore.saveCheque(input, existingId);
         const latest = await chequeStore.loadLedger();
-        setBankAccounts(latest.bankAccounts);
+        setBankBalance(latest.bankBalance);
         setCheques(latest.cheques);
         showToast(existingId ? `Cheque #${saved.chequeNumber} updated` : `Cheque #${saved.chequeNumber} recorded`);
         return saved;
@@ -174,12 +170,11 @@ export function useChequeLedger() {
   );
 
   const updateBankBalance = useCallback(
-    async (bankAccountId: string, balance: number): Promise<boolean> => {
+    async (balance: number): Promise<boolean> => {
       try {
-        const nextAccounts = await chequeStore.updateBankBalance(bankAccountId, balance);
-        setBankAccounts(nextAccounts);
-        const name = nextAccounts.find((a) => a.id === bankAccountId)?.name ?? 'Account';
-        showToast(`${name} balance updated`);
+        const nextBalance = await chequeStore.updateBankBalance(balance);
+        setBankBalance(nextBalance);
+        showToast('Bank balance updated');
         return true;
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not update balance.', 'error');
@@ -189,14 +184,25 @@ export function useChequeLedger() {
     [showToast]
   );
 
-  const resetDemoData = useCallback(async () => {
+  const loadTestData = useCallback(async () => {
     try {
-      const fresh = await chequeStore.resetDemoData();
-      setBankAccounts(fresh.bankAccounts);
-      setCheques(fresh.cheques);
-      showToast('Demo data restored');
+      const testLedger = await chequeStore.loadTestData();
+      setBankBalance(testLedger.bankBalance);
+      setCheques(testLedger.cheques);
+      showToast(`Loaded ${testLedger.cheques.length} test cheques`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not reset demo data.', 'error');
+      showToast(err instanceof Error ? err.message : 'Could not load test data.', 'error');
+    }
+  }, [showToast]);
+
+  const clearLedgerData = useCallback(async () => {
+    try {
+      const empty = await chequeStore.clearLedgerData();
+      setBankBalance(empty.bankBalance);
+      setCheques(empty.cheques);
+      showToast('All ledger data cleared', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not clear ledger data.', 'error');
     }
   }, [showToast]);
 
@@ -213,7 +219,7 @@ export function useChequeLedger() {
     async (rawJson: string): Promise<boolean> => {
       try {
         const restored = await chequeStore.importBackupJson(rawJson);
-        setBankAccounts(restored.bankAccounts);
+        setBankBalance(restored.bankBalance);
         setCheques(restored.cheques);
         showToast(`Backup imported (${restored.cheques.length} cheques)`);
         return true;
@@ -226,8 +232,7 @@ export function useChequeLedger() {
   );
 
   return {
-    bankAccounts,
-    accountsMap,
+    bankBalance,
     cheques,
     knownParties,
     isLoading,
@@ -241,7 +246,8 @@ export function useChequeLedger() {
     markChequesClearedBulk,
     deleteCheque,
     updateBankBalance,
-    resetDemoData,
+    loadTestData,
+    clearLedgerData,
     exportBackupJson,
     importBackupJson,
   };

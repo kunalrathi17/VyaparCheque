@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
-import type { BankAccount, ChequeRecord, ChequeStatus } from '../types/cheque';
+import type { ChequeRecord, ChequeStatus } from '../types/cheque';
 import {
   computeMonthlyReport,
   filterCheques,
@@ -12,20 +12,20 @@ import {
 import { StatusPill } from './StatusPill';
 
 interface ReportsViewProps {
-  bankAccounts: BankAccount[];
-  accountsMap: Map<string, BankAccount>;
   cheques: ChequeRecord[];
   todayISO: string;
+  status: ChequeStatus | 'all';
+  onChangeStatus: (next: ChequeStatus | 'all') => void;
+  onViewDetails: (cheque: ChequeRecord) => void;
 }
 
 export function ReportsView({
-  bankAccounts,
-  accountsMap,
   cheques,
   todayISO,
+  status,
+  onChangeStatus,
+  onViewDetails,
 }: ReportsViewProps) {
-  const [status, setStatus] = useState<ChequeStatus | 'all'>('all');
-  const [bankAccountId, setBankAccountId] = useState<string>('all');
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
 
@@ -35,18 +35,15 @@ export function ReportsView({
       {
         search: '',
         status,
-        bankAccountId,
         dateFrom,
         dateTo,
-        expiringSoonOnly: false,
         overdueOnly: false,
       },
-      accountsMap,
       todayISO
     )
       .slice()
       .sort((a, b) => a.chequeDate.localeCompare(b.chequeDate) || a.chequeNumber.localeCompare(b.chequeNumber));
-  }, [accountsMap, bankAccountId, cheques, dateFrom, dateTo, status, todayISO]);
+  }, [cheques, dateFrom, dateTo, status, todayISO]);
 
   const monthlyRows = useMemo(() => computeMonthlyReport(filteredCheques), [filteredCheques]);
 
@@ -64,24 +61,8 @@ export function ReportsView({
     );
   }, [monthlyRows]);
 
-  const bankBreakdown = useMemo(() => {
-    return bankAccounts.map((account) => {
-      const items = filteredCheques.filter((c) => c.bankAccountId === account.id);
-      const pending = items.filter((c) => c.status === 'pending').reduce((s, c) => s + c.amount, 0);
-      const cleared = items.filter((c) => c.status === 'cleared').reduce((s, c) => s + c.amount, 0);
-      const bounced = items.filter((c) => c.status === 'bounced').reduce((s, c) => s + c.amount, 0);
-      return {
-        account,
-        count: items.length,
-        pending,
-        cleared,
-        bounced,
-      };
-    });
-  }, [bankAccounts, filteredCheques]);
-
   const handleExportCsv = () => {
-    const csv = generateChequesCSV(filteredCheques, accountsMap, {
+    const csv = generateChequesCSV(filteredCheques, {
       includeMonthlySummary: true,
     });
     triggerDownload(
@@ -96,7 +77,6 @@ export function ReportsView({
   };
 
   const scopeLabel = [
-    bankAccountId === 'all' ? 'All bank accounts' : accountsMap.get(bankAccountId)?.name ?? bankAccountId,
     status === 'all' ? 'All statuses' : status.charAt(0).toUpperCase() + status.slice(1),
     dateFrom || dateTo
       ? `${dateFrom ? formatDateIN(dateFrom) : 'Start'} – ${dateTo ? formatDateIN(dateTo) : 'Latest'}`
@@ -104,26 +84,26 @@ export function ReportsView({
   ].join(' · ');
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-3.5 sm:gap-5">
       {/* Header & Print/Export Actions */}
-      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <div className="no-print flex flex-col gap-2.5 sm:gap-3 md:flex-row md:items-end md:justify-between">
+        <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold tracking-tight text-[#111827] sm:text-2xl">
             Reports &amp; Export
           </h1>
-          <p className="mt-0.5 text-sm text-[#4B5563]">
+          <p className="mt-0.5 hidden text-sm text-[#4B5563] sm:block">
             Filter statement scope, export CSV with monthly totals, or print a clean ledger statement.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             disabled={filteredCheques.length === 0}
             onClick={handleExportCsv}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#111827] hover:bg-[#F8F9FA] disabled:opacity-45"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#111827] whitespace-nowrap hover:bg-[#F8F9FA] disabled:opacity-45 sm:h-9 sm:flex-none"
           >
-            <Download className="size-4 text-[#4B5563]" />
+            <Download className="size-4 shrink-0 text-[#4B5563]" />
             <span>Export CSV</span>
           </button>
 
@@ -131,9 +111,9 @@ export function ReportsView({
             type="button"
             disabled={filteredCheques.length === 0}
             onClick={handlePrint}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#264182] px-3.5 text-sm font-medium text-white hover:bg-[#1E3469] disabled:opacity-45"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md bg-[#264182] px-3.5 text-sm font-medium text-white whitespace-nowrap hover:bg-[#1E3469] disabled:opacity-45 sm:h-9 sm:flex-none"
           >
-            <Printer className="size-4" />
+            <Printer className="size-4 shrink-0" />
             <span>Print Statement</span>
           </button>
         </div>
@@ -142,29 +122,9 @@ export function ReportsView({
       {/* Filters */}
       <section
         aria-label="Statement filters"
-        className="no-print rounded-lg border border-[#E5E7EB] bg-white p-4"
+        className="no-print rounded-lg border border-[#CFD8E3] bg-[#F8FAFC] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-4"
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div>
-            <label htmlFor="report-bank" className="block text-xs font-medium text-[#4B5563]">
-              Bank Account
-            </label>
-            <select
-              id="report-bank"
-              name="reportBank"
-              value={bankAccountId}
-              onChange={(e) => setBankAccountId(e.target.value)}
-              className="mt-1 h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-sm text-[#111827]"
-            >
-              <option value="all">All banks</option>
-              {bankAccounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label htmlFor="report-status" className="block text-xs font-medium text-[#4B5563]">
               Status
@@ -173,8 +133,8 @@ export function ReportsView({
               id="report-status"
               name="reportStatus"
               value={status}
-              onChange={(e) => setStatus(e.target.value as ChequeStatus | 'all')}
-              className="mt-1 h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-sm text-[#111827]"
+              onChange={(e) => onChangeStatus(e.target.value as ChequeStatus | 'all')}
+              className="mt-1 h-10 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-base text-[#111827] sm:h-9 sm:text-sm"
             >
               <option value="all">All statuses</option>
               <option value="pending">Pending</option>
@@ -184,44 +144,45 @@ export function ReportsView({
             </select>
           </div>
 
-          <div>
-            <label htmlFor="report-from" className="block text-xs font-medium text-[#4B5563]">
-              Cheque Date From
-            </label>
-            <input
-              id="report-from"
-              name="reportFrom"
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="mt-1 h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-sm text-[#111827] tabular-nums"
-            />
+          <div className="grid grid-cols-2 gap-2 sm:col-span-1 lg:col-span-2">
+            <div>
+              <label htmlFor="report-from" className="block text-xs font-medium text-[#4B5563]">
+                Date From
+              </label>
+              <input
+                id="report-from"
+                name="reportFrom"
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="mt-1 h-10 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-base text-[#111827] tabular-nums sm:h-9 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="report-to" className="block text-xs font-medium text-[#4B5563]">
+                Date To
+              </label>
+              <input
+                id="report-to"
+                name="reportTo"
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="mt-1 h-10 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-base text-[#111827] tabular-nums sm:h-9 sm:text-sm"
+              />
+            </div>
           </div>
 
-          <div>
-            <label htmlFor="report-to" className="block text-xs font-medium text-[#4B5563]">
-              Cheque Date To
-            </label>
-            <input
-              id="report-to"
-              name="reportTo"
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="mt-1 h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-sm text-[#111827] tabular-nums"
-            />
-          </div>
-
-          <div className="flex items-end">
+          <div className="flex items-end sm:col-span-2 lg:col-span-1">
             <button
               type="button"
               onClick={() => {
-                setBankAccountId('all');
-                setStatus('all');
+                onChangeStatus('all');
                 setDateFrom('');
                 setDateTo('');
               }}
-              className="h-9 w-full rounded-md border border-[#E5E7EB] bg-[#F8F9FA] px-3 text-sm font-medium text-[#4B5563] hover:bg-white hover:text-[#111827]"
+              className="h-10 w-full rounded-md border border-[#E5E7EB] bg-[#F8F9FA] px-3 text-sm font-medium text-[#4B5563] hover:bg-white hover:text-[#111827] sm:h-9"
             >
               Reset Statement Filters
             </button>
@@ -230,11 +191,11 @@ export function ReportsView({
       </section>
 
       {/* Print-Ready VyaparCheque Statement */}
-      <article className="print-clean rounded-lg border border-[#E5E7EB] bg-white p-5 sm:p-6">
+      <article className="print-clean rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-[#264182] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.05)] sm:p-6">
         {/* Statement Header */}
-        <div className="flex flex-col justify-between gap-3 border-b border-[#E5E7EB] pb-4 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-2 border-b border-[#DCE3EC] pb-4 sm:flex-row sm:items-end sm:gap-3">
           <div>
-            <div className="text-lg font-semibold tracking-tight text-[#111827]">
+            <div className="text-base font-semibold tracking-tight text-[#111827] sm:text-lg">
               VyaparCheque — Cheque Statement
             </div>
             <div className="mt-0.5 text-xs text-[#4B5563]">{scopeLabel}</div>
@@ -248,8 +209,8 @@ export function ReportsView({
         </div>
 
         {/* Statement Totals */}
-        <div className="print-avoid-break mt-4 grid grid-cols-2 gap-3 rounded-md bg-[#F8F9FA] p-4 ring-1 ring-inset ring-[#E5E7EB] sm:grid-cols-5">
-          <div>
+        <div className="print-avoid-break mt-4 grid grid-cols-2 gap-3 rounded-md bg-[#F4F7FB] p-3.5 ring-1 ring-inset ring-[#DCE3EC] sm:p-4 md:grid-cols-5">
+          <div className="col-span-2 md:col-span-1">
             <div className="text-xs text-[#4B5563]">Total Issued (Active)</div>
             <div className="mt-0.5 text-base font-semibold text-[#111827] tabular-nums">
               {formatINR(totals.issued)}
@@ -283,146 +244,183 @@ export function ReportsView({
 
         {/* Monthly Totals */}
         <div className="print-avoid-break mt-6">
-          <h2 className="text-sm font-semibold text-[#111827]">Monthly Totals</h2>
+          <h2 className="border-l-[3px] border-l-[#264182] pl-2.5 text-sm font-semibold text-[#111827]">
+            Monthly Totals
+          </h2>
           {monthlyRows.length === 0 ? (
             <p className="mt-2 text-sm text-[#4B5563]">
               No cheques match the selected statement filters.
             </p>
           ) : (
-            <div className="mt-2 overflow-x-auto rounded-md border border-[#E5E7EB]">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[#E5E7EB] bg-[#F8F9FA] text-xs font-medium text-[#4B5563]">
-                    <th className="py-2 pr-3 pl-4 whitespace-nowrap">Month</th>
-                    <th className="px-3 py-2 text-right whitespace-nowrap">Cheques</th>
-                    <th className="px-3 py-2 text-right whitespace-nowrap">Total Issued</th>
-                    <th className="px-3 py-2 text-right whitespace-nowrap">Cleared</th>
-                    <th className="px-3 py-2 text-right whitespace-nowrap">Pending</th>
-                    <th className="px-3 py-2 text-right whitespace-nowrap">Bounced</th>
-                    <th className="py-2 pr-4 pl-3 text-right whitespace-nowrap">Cancelled</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E5E7EB]">
-                  {monthlyRows.map((row) => (
-                    <tr key={row.monthKey}>
-                      <td className="py-2.5 pr-3 pl-4 font-medium text-[#111827] tabular-nums whitespace-nowrap">
+            <>
+              {/* Mobile Cards */}
+              <ul role="list" className="no-print mt-2 divide-y divide-[#E5E7EB] rounded-md border border-[#E5E7EB] md:hidden">
+                {monthlyRows.map((row) => (
+                  <li key={row.monthKey} className="p-3.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-semibold text-[#111827] tabular-nums">
                         {row.monthLabel}
-                      </td>
-                      <td className="px-3 py-2.5 text-right text-[#4B5563] tabular-nums">
-                        {row.totalCount}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-medium text-[#111827] tabular-nums">
+                      </span>
+                      <span className="text-sm font-semibold text-[#111827] tabular-nums">
                         {formatINR(row.totalIssuedAmount)}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
+                      {row.totalCount} {row.totalCount === 1 ? 'cheque' : 'cheques'}
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 rounded bg-[#F8F9FA] p-2.5 text-xs tabular-nums">
+                      <div>
+                        <span className="text-[#4B5563]">Cleared: </span>
+                        <span className="font-semibold text-emerald-800">{formatINR(row.clearedAmount)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[#4B5563]">Pending: </span>
+                        <span className="font-semibold text-amber-800">{formatINR(row.pendingAmount)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[#4B5563]">Bounced: </span>
+                        <span className="font-semibold text-rose-800">{formatINR(row.bouncedAmount)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[#4B5563]">Cancelled: </span>
+                        <span className="font-semibold text-[#4B5563]">{formatINR(row.cancelledAmount)}</span>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Tablet/Desktop/Print Table */}
+              <div className="mt-2 hidden overflow-x-auto rounded-md border border-[#DCE3EC] md:block print:block">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[#DCE3EC] bg-[#F1F5F9] text-xs font-medium text-[#4B5563]">
+                      <th className="py-2 pr-3 pl-4 whitespace-nowrap">Month</th>
+                      <th className="px-3 py-2 text-right whitespace-nowrap">Cheques</th>
+                      <th className="px-3 py-2 text-right whitespace-nowrap">Total Issued</th>
+                      <th className="px-3 py-2 text-right whitespace-nowrap">Cleared</th>
+                      <th className="px-3 py-2 text-right whitespace-nowrap">Pending</th>
+                      <th className="px-3 py-2 text-right whitespace-nowrap">Bounced</th>
+                      <th className="py-2 pr-4 pl-3 text-right whitespace-nowrap">Cancelled</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E5E7EB]">
+                    {monthlyRows.map((row) => (
+                      <tr key={row.monthKey}>
+                        <td className="py-2.5 pr-3 pl-4 font-medium text-[#111827] tabular-nums whitespace-nowrap">
+                          {row.monthLabel}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-[#4B5563] tabular-nums">
+                          {row.totalCount}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-medium text-[#111827] tabular-nums">
+                          {formatINR(row.totalIssuedAmount)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-emerald-800 tabular-nums">
+                          {formatINR(row.clearedAmount)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-amber-800 tabular-nums">
+                          {formatINR(row.pendingAmount)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-rose-800 tabular-nums">
+                          {formatINR(row.bouncedAmount)}
+                        </td>
+                        <td className="py-2.5 pr-4 pl-3 text-right text-[#4B5563] tabular-nums">
+                          {formatINR(row.cancelledAmount)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-[#E5E7EB] bg-[#F8F9FA] font-semibold">
+                      <td className="py-2.5 pr-3 pl-4 text-[#111827]">Grand Total</td>
+                      <td className="px-3 py-2.5 text-right text-[#111827] tabular-nums">
+                        {totals.count}
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-[#111827] tabular-nums">
+                        {formatINR(totals.issued)}
                       </td>
                       <td className="px-3 py-2.5 text-right text-emerald-800 tabular-nums">
-                        {formatINR(row.clearedAmount)}
+                        {formatINR(totals.cleared)}
                       </td>
                       <td className="px-3 py-2.5 text-right text-amber-800 tabular-nums">
-                        {formatINR(row.pendingAmount)}
+                        {formatINR(totals.pending)}
                       </td>
                       <td className="px-3 py-2.5 text-right text-rose-800 tabular-nums">
-                        {formatINR(row.bouncedAmount)}
+                        {formatINR(totals.bounced)}
                       </td>
                       <td className="py-2.5 pr-4 pl-3 text-right text-[#4B5563] tabular-nums">
-                        {formatINR(row.cancelledAmount)}
+                        {formatINR(totals.cancelled)}
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-[#E5E7EB] bg-[#F8F9FA] font-semibold">
-                    <td className="py-2.5 pr-3 pl-4 text-[#111827]">Grand Total</td>
-                    <td className="px-3 py-2.5 text-right text-[#111827] tabular-nums">
-                      {totals.count}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-[#111827] tabular-nums">
-                      {formatINR(totals.issued)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-emerald-800 tabular-nums">
-                      {formatINR(totals.cleared)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-amber-800 tabular-nums">
-                      {formatINR(totals.pending)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-rose-800 tabular-nums">
-                      {formatINR(totals.bounced)}
-                    </td>
-                    <td className="py-2.5 pr-4 pl-3 text-right text-[#4B5563] tabular-nums">
-                      {formatINR(totals.cancelled)}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+                  </tfoot>
+                </table>
+              </div>
+            </>
           )}
-        </div>
-
-        {/* Bank Summary */}
-        <div className="print-avoid-break mt-6">
-          <h2 className="text-sm font-semibold text-[#111827]">Bank Account Breakdown</h2>
-          <div className="mt-2 overflow-x-auto rounded-md border border-[#E5E7EB]">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#E5E7EB] bg-[#F8F9FA] text-xs font-medium text-[#4B5563]">
-                  <th className="py-2 pr-3 pl-4 whitespace-nowrap">Account</th>
-                  <th className="px-3 py-2 text-right whitespace-nowrap">Cheques</th>
-                  <th className="px-3 py-2 text-right whitespace-nowrap">Cleared</th>
-                  <th className="px-3 py-2 text-right whitespace-nowrap">Pending</th>
-                  <th className="py-2 pr-4 pl-3 text-right whitespace-nowrap">Bounced</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
-                {bankBreakdown.map((item) => (
-                  <tr key={item.account.id}>
-                    <td className="py-2.5 pr-3 pl-4 font-medium text-[#111827] whitespace-nowrap">
-                      {item.account.name}{' '}
-                      <span className="text-xs font-normal text-[#4B5563] tabular-nums">
-                        ({item.account.accountMask})
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-[#4B5563] tabular-nums">
-                      {item.count}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-emerald-800 tabular-nums">
-                      {formatINR(item.cleared)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-amber-800 tabular-nums">
-                      {formatINR(item.pending)}
-                    </td>
-                    <td className="py-2.5 pr-4 pl-3 text-right text-rose-800 tabular-nums">
-                      {formatINR(item.bounced)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </div>
 
         {/* Itemized Statement Ledger */}
         <div className="mt-6">
-          <h2 className="text-sm font-semibold text-[#111827]">Itemized Cheque Ledger</h2>
+          <h2 className="border-l-[3px] border-l-[#264182] pl-2.5 text-sm font-semibold text-[#111827]">
+            Itemized Cheque Ledger
+          </h2>
           {filteredCheques.length === 0 ? (
             <p className="mt-2 text-sm text-[#4B5563]">No records to display.</p>
           ) : (
-            <div className="mt-2 overflow-x-auto rounded-md border border-[#E5E7EB]">
-              <table className="w-full border-collapse text-left text-xs sm:text-sm">
-                <thead>
-                  <tr className="border-b border-[#E5E7EB] bg-[#F8F9FA] text-xs font-medium text-[#4B5563]">
-                    <th className="py-2 pr-3 pl-4 whitespace-nowrap">Cheque #</th>
-                    <th className="px-3 py-2 whitespace-nowrap">Cheque Date</th>
-                    <th className="px-3 py-2 whitespace-nowrap">Payee</th>
-                    <th className="px-3 py-2 whitespace-nowrap">Bank</th>
-                    <th className="px-3 py-2 whitespace-nowrap">Status</th>
-                    <th className="px-3 py-2 whitespace-nowrap">Invoice / Note</th>
-                    <th className="py-2 pr-4 pl-3 text-right whitespace-nowrap">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E5E7EB]">
-                  {filteredCheques.map((cheque) => {
-                    const bank = accountsMap.get(cheque.bankAccountId);
-                    return (
-                      <tr key={cheque.id}>
+            <>
+              {/* Mobile Cards */}
+              <ul role="list" className="no-print mt-2 divide-y divide-[#E5E7EB] rounded-md border border-[#E5E7EB] md:hidden">
+                {filteredCheques.map((cheque) => (
+                  <li key={cheque.id}>
+                    <button
+                      type="button"
+                      onClick={() => onViewDetails(cheque)}
+                      className="w-full p-3.5 text-left transition-colors hover:bg-[#F8F9FA]"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[#111827]">
+                            {cheque.payeeName}
+                          </div>
+                          <div className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
+                            #{cheque.chequeNumber} · {formatDateIN(cheque.chequeDate)}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right font-semibold text-[#111827] tabular-nums">
+                          {formatINR(cheque.amount)}
+                        </div>
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <StatusPill status={cheque.status} />
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Tablet/Desktop/Print Table */}
+              <div className="mt-2 hidden overflow-x-auto rounded-md border border-[#DCE3EC] md:block print:block">
+                <table className="w-full border-collapse text-left text-xs sm:text-sm">
+                  <thead>
+                    <tr className="border-b border-[#DCE3EC] bg-[#F1F5F9] text-xs font-medium text-[#4B5563]">
+                      <th className="py-2 pr-3 pl-4 whitespace-nowrap">Cheque #</th>
+                      <th className="px-3 py-2 whitespace-nowrap">Cheque Date</th>
+                      <th className="px-3 py-2 whitespace-nowrap">Payee</th>
+                      <th className="px-3 py-2 whitespace-nowrap">Status</th>
+                      <th className="hidden px-3 py-2 whitespace-nowrap print:table-cell">
+                        Invoice / Note
+                      </th>
+                      <th className="py-2 pr-4 pl-3 text-right whitespace-nowrap">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E5E7EB]">
+                    {filteredCheques.map((cheque) => (
+                      <tr
+                        key={cheque.id}
+                        onClick={() => onViewDetails(cheque)}
+                        className="cursor-pointer hover:bg-[#F8F9FA]"
+                      >
                         <td className="py-2.5 pr-3 pl-4 font-medium text-[#111827] tabular-nums whitespace-nowrap">
                           #{cheque.chequeNumber}
                         </td>
@@ -430,15 +428,21 @@ export function ReportsView({
                           {formatDateIN(cheque.chequeDate)}
                         </td>
                         <td className="px-3 py-2.5 font-medium text-[#111827]">
-                          {cheque.payeeName}
-                        </td>
-                        <td className="px-3 py-2.5 text-[#4B5563] whitespace-nowrap">
-                          {bank?.name ?? cheque.bankAccountId}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onViewDetails(cheque);
+                            }}
+                            className="text-left hover:text-[#264182]"
+                          >
+                            {cheque.payeeName}
+                          </button>
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap">
                           <StatusPill status={cheque.status} />
                         </td>
-                        <td className="px-3 py-2.5 text-xs text-[#4B5563]">
+                        <td className="hidden px-3 py-2.5 text-xs text-[#4B5563] print:table-cell">
                           {cheque.notes || '—'}
                           {cheque.status === 'bounced' && cheque.bounceReason
                             ? ` [Bounced: ${cheque.bounceReason}]`
@@ -448,11 +452,11 @@ export function ReportsView({
                           {formatINR(cheque.amount)}
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </article>

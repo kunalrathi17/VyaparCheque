@@ -1,16 +1,15 @@
 import { useEffect } from 'react';
 import { Download, X } from 'lucide-react';
-import type { BankAccount, ChequeRecord } from '../types/cheque';
+import type { ChequeRecord } from '../types/cheque';
 import { formatDateIN, formatINR } from '../utils/cashflow';
 import { StatusPill } from './StatusPill';
 
 interface PhotoPreviewModalProps {
   cheque: ChequeRecord;
-  bankAccount?: BankAccount;
   onClose: () => void;
 }
 
-export function PhotoPreviewModal({ cheque, bankAccount, onClose }: PhotoPreviewModalProps) {
+export function PhotoPreviewModal({ cheque, onClose }: PhotoPreviewModalProps) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -22,7 +21,7 @@ export function PhotoPreviewModal({ cheque, bankAccount, onClose }: PhotoPreview
   if (!cheque.photoDataUrl) return null;
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4">
       <div
         className="fixed inset-0 bg-[#111827]/35"
         aria-hidden="true"
@@ -33,9 +32,9 @@ export function PhotoPreviewModal({ cheque, bankAccount, onClose }: PhotoPreview
         role="dialog"
         aria-modal="true"
         aria-labelledby="photo-preview-title"
-        className="relative z-10 flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#E5E7EB] bg-white"
+        className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#E5E7EB] bg-white"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-5 py-3.5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="photo-preview-title" className="text-base font-semibold text-[#111827] tabular-nums">
@@ -44,8 +43,7 @@ export function PhotoPreviewModal({ cheque, bankAccount, onClose }: PhotoPreview
               <StatusPill status={cheque.status} />
             </div>
             <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {cheque.payeeName} · {bankAccount?.name ?? cheque.bankAccountId} ·{' '}
-              {formatINR(cheque.amount)} · Due {formatDateIN(cheque.chequeDate)}
+              {cheque.payeeName} · {formatINR(cheque.amount)} · Due {formatDateIN(cheque.chequeDate)}
             </p>
           </div>
 
@@ -53,17 +51,22 @@ export function PhotoPreviewModal({ cheque, bankAccount, onClose }: PhotoPreview
             <a
               href={cheque.photoDataUrl}
               download={`cheque-${cheque.chequeNumber}.jpg`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#111827] hover:bg-[#F8F9FA]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#111827] hover:bg-[#F8F9FA] sm:h-8"
             >
               <Download className="size-3.5 text-[#4B5563]" />
-              <span>Save image</span>
+              <span className="hidden sm:inline">Save image</span>
+              <span className="sm:hidden">Save</span>
             </a>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close preview"
-              className="rounded-md p-1.5 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+              className="relative rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] sm:p-1.5"
             >
+              <span
+                className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
+                aria-hidden="true"
+              />
               <X className="size-4.5" />
             </button>
           </div>

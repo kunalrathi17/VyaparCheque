@@ -1,23 +1,10 @@
 export type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'cancelled';
 
-export type AppView = 'overview' | 'register' | 'parties' | 'validity' | 'reports';
-
-export type AccountType = 'current' | 'od';
-
-export interface BankAccount {
-  id: string;
-  name: string;
-  bankName: string;
-  accountMask: string;
-  accountType: AccountType;
-  currentBalance: number;
-  updatedAt: string;
-}
+export type AppView = 'overview' | 'pending' | 'cleared' | 'parties' | 'reports';
 
 export interface ChequeRecord {
   id: string;
   chequeNumber: string;
-  bankAccountId: string;
   payeeName: string;
   amount: number;
   issueDate: string; // YYYY-MM-DD
@@ -29,15 +16,12 @@ export interface ChequeRecord {
   clearedDate?: string; // YYYY-MM-DD
   bounceReason?: string;
   bounceDate?: string; // YYYY-MM-DD
-  reissuedFromChequeId?: string;
-  replacedByChequeId?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface ChequeInput {
   chequeNumber: string;
-  bankAccountId: string;
   payeeName: string;
   amount: number;
   issueDate: string;
@@ -49,74 +33,54 @@ export interface ChequeInput {
   clearedDate?: string;
   bounceReason?: string;
   bounceDate?: string;
-  reissuedFromChequeId?: string;
 }
 
 export interface LedgerData {
-  bankAccounts: BankAccount[];
+  bankBalance: number;
   cheques: ChequeRecord[];
 }
 
 export interface LedgerBackupPayload {
   app: 'VyaparCheque';
-  version: 1;
+  version: 2;
   exportedAt: string;
-  bankAccounts: BankAccount[];
+  bankBalance: number;
   cheques: ChequeRecord[];
 }
 
 export interface ChequeFilterState {
   search: string;
   status: ChequeStatus | 'all';
-  bankAccountId: string | 'all';
   dateFrom: string;
   dateTo: string;
-  expiringSoonOnly: boolean;
   overdueOnly: boolean;
 }
 
 export type TimingCategory = 'overdue' | 'due_today' | 'post_dated' | 'settled';
 
-export type ValidityState = 'not_due' | 'fresh' | 'watch' | 'expiring_soon' | 'expired';
-
 export interface KpiSummary {
   dueTodayAmount: number;
   dueTodayCount: number;
-  next7DaysAmount: number;
-  next7DaysCount: number;
+  pendingAmount: number;
+  pendingCount: number;
   overdueAmount: number;
   overdueCount: number;
   clearedThisMonthAmount: number;
   clearedThisMonthCount: number;
   bouncedAmount: number;
   bouncedCount: number;
-  expiringSoonCount: number;
-  expiredPendingCount: number;
 }
 
-export interface AccountCoverage {
-  account: BankAccount;
-  threeDayCommitment: number;
-  threeDayCount: number;
-  threeDayVariance: number; // positive = surplus, negative = shortfall
-  sevenDayCommitment: number;
-  sevenDayCount: number;
-  sevenDayVariance: number;
-  overdueCommitment: number;
+export interface BankCoverageSummary {
+  selectedDate: string;
+  currentBalance: number;
+  scheduledForDayAmount: number;
+  scheduledForDayCount: number;
+  overdueAmount: number;
   overdueCount: number;
-}
-
-export interface TotalCoverageSummary {
-  totalBalance: number;
-  threeDayCommitment: number;
-  threeDayCount: number;
-  threeDayVariance: number;
-  sevenDayCommitment: number;
-  sevenDayCount: number;
-  sevenDayVariance: number;
-  overdueCommitment: number;
-  overdueCount: number;
-  accounts: AccountCoverage[];
+  chequesGivenAmount: number;
+  chequesGivenCount: number;
+  balanceAfterCheques: number;
 }
 
 export interface DailyPayoutSlot {
