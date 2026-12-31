@@ -1,4 +1,3 @@
-import { buildTestLedgerData } from '../data/testCheques';
 import type {
   ChequeInput,
   ChequeRecord,
@@ -12,11 +11,12 @@ const STORAGE_KEYS = {
   balance: 'vyaparcheque:v1:balance',
   legacyAccounts: 'vyaparcheque:v1:accounts',
   cheques: 'vyaparcheque:v1:cheques',
-  purgedSeed: 'vyaparcheque:v2:purged_seed',
-  loadedTenTest: 'vyaparcheque:v3:loaded_10_test',
+  legacyPurgedSeed: 'vyaparcheque:v2:purged_seed',
+  legacyLoadedTenTest: 'vyaparcheque:v3:loaded_10_test',
+  purgedTestData: 'vyaparcheque:v4:purged_test_data',
 } as const;
 
-const SEED_CHEQUE_IDS: ReadonlySet<string> = new Set([
+const TEST_CHEQUE_IDS: ReadonlySet<string> = new Set([
   'chq-101',
   'chq-102',
   'chq-103',
@@ -38,6 +38,16 @@ const SEED_CHEQUE_IDS: ReadonlySet<string> = new Set([
   'chq-119',
   'chq-120',
   'chq-121',
+  'test-chq-01',
+  'test-chq-02',
+  'test-chq-03',
+  'test-chq-04',
+  'test-chq-05',
+  'test-chq-06',
+  'test-chq-07',
+  'test-chq-08',
+  'test-chq-09',
+  'test-chq-10',
 ]);
 
 const VALID_STATUSES: ReadonlySet<ChequeStatus> = new Set([
@@ -57,7 +67,6 @@ export interface ChequeStoreAdapter {
   updateChequesBulk(ids: string[], patch: Partial<ChequeRecord>): Promise<ChequeRecord[]>;
   deleteCheque(id: string): Promise<void>;
   updateBankBalance(balance: number): Promise<number>;
-  loadTestData(): Promise<LedgerData>;
   clearLedgerData(): Promise<LedgerData>;
   exportBackupJson(): Promise<string>;
   importBackupJson(rawJson: string): Promise<LedgerData>;
@@ -190,57 +199,44 @@ export class LocalStorageChequeStore implements ChequeStoreAdapter {
       hasStoredData = true;
     }
 
-    let seedPurged = false;
+    let testDataPurged = false;
     try {
-      seedPurged = window.localStorage.getItem(STORAGE_KEYS.purgedSeed) === 'true';
+      testDataPurged = window.localStorage.getItem(STORAGE_KEYS.purgedTestData) === 'true';
     } catch {
-      seedPurged = false;
-    }
-
-    let loadedTenTest = false;
-    try {
-      loadedTenTest = window.localStorage.getItem(STORAGE_KEYS.loadedTenTest) === 'true';
-    } catch {
-      loadedTenTest = false;
-    }
-
-    if (!seedPurged) {
-      const cleanedCheques = cheques.filter((c) => !SEED_CHEQUE_IDS.has(c.id));
-      const cleanedBalance = cleanedCheques.length === 0 ? 0 : bankBalance;
-      cheques = cleanedCheques;
-      bankBalance = cleanedBalance;
-      writeStorageJson(STORAGE_KEYS.balance, bankBalance);
-      writeStorageJson(STORAGE_KEYS.cheques, cheques);
-      hasStoredData = true;
-      try {
-        window.localStorage.setItem(STORAGE_KEYS.purgedSeed, 'true');
-      } catch {
-        // Ignore flag storage failure
-      }
-      removeStorageKey(STORAGE_KEYS.legacyAccounts);
-    }
-
-    if (!loadedTenTest) {
-      try {
-        window.localStorage.setItem(STORAGE_KEYS.loadedTenTest, 'true');
-      } catch {
-        // Ignore flag storage failure
-      }
-      if (cheques.length === 0) {
-        const testLedger = buildTestLedgerData(getTodayISO());
-        writeStorageJson(STORAGE_KEYS.balance, testLedger.bankBalance);
-        writeStorageJson(STORAGE_KEYS.cheques, testLedger.cheques);
-        removeStorageKey(STORAGE_KEYS.legacyAccounts);
-        return testLedger;
-      }
+      testDataPurged = false;
     }
 
     if (!hasStoredData) {
-      const testLedger = buildTestLedgerData(getTodayISO());
-      writeStorageJson(STORAGE_KEYS.balance, testLedger.bankBalance);
-      writeStorageJson(STORAGE_KEYS.cheques, testLedger.cheques);
+      writeStorageJson(STORAGE_KEYS.balance, 0);
+      writeStorageJson(STORAGE_KEYS.cheques, []);
       removeStorageKey(STORAGE_KEYS.legacyAccounts);
-      return testLedger;
+      removeStorageKey(STORAGE_KEYS.legacyPurgedSeed);
+      removeStorageKey(STORAGE_KEYS.legacyLoadedTenTest);
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.purgedTestData, 'true');
+      } catch {
+        // Ignore flag storage failure
+      }
+      return { bankBalance: 0, cheques: [] };
+    }
+
+    if (!testDataPurged) {
+      const cleanedCheques = cheques.filter((c) => !TEST_CHEQUE_IDS.has(c.id));
+      const hadTestCheques = cleanedCheques.length !== cheques.length;
+      const cleanedBalance = cleanedCheques.length === 0 ? 0 : bankBalance;
+      cheques = cleanedCheques;
+      bankBalance = cleanedBalance;
+      if (hadTestCheques) {
+        writeStorageJson(STORAGE_KEYS.balance, bankBalance);
+        writeStorageJson(STORAGE_KEYS.cheques, cheques);
+      }
+      removeStorageKey(STORAGE_KEYS.legacyPurgedSeed);
+      removeStorageKey(STORAGE_KEYS.legacyLoadedTenTest);
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.purgedTestData, 'true');
+      } catch {
+        // Ignore flag storage failure
+      }
     }
 
     if (legacyAccounts !== null) {
@@ -361,20 +357,6 @@ export class LocalStorageChequeStore implements ChequeStoreAdapter {
     const rounded = Math.round(balance * 100) / 100;
     writeStorageJson(STORAGE_KEYS.balance, rounded);
     return rounded;
-  }
-
-  async loadTestData(): Promise<LedgerData> {
-    const testLedger = buildTestLedgerData(getTodayISO());
-    writeStorageJson(STORAGE_KEYS.balance, testLedger.bankBalance);
-    writeStorageJson(STORAGE_KEYS.cheques, testLedger.cheques);
-    removeStorageKey(STORAGE_KEYS.legacyAccounts);
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.purgedSeed, 'true');
-      window.localStorage.setItem(STORAGE_KEYS.loadedTenTest, 'true');
-    } catch {
-      // Ignore flag storage failure
-    }
-    return testLedger;
   }
 
   async clearLedgerData(): Promise<LedgerData> {

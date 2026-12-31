@@ -184,17 +184,6 @@ export function useChequeLedger() {
     [showToast]
   );
 
-  const loadTestData = useCallback(async () => {
-    try {
-      const testLedger = await chequeStore.loadTestData();
-      setBankBalance(testLedger.bankBalance);
-      setCheques(testLedger.cheques);
-      showToast(`Loaded ${testLedger.cheques.length} test cheques`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not load test data.', 'error');
-    }
-  }, [showToast]);
-
   const clearLedgerData = useCallback(async () => {
     try {
       const empty = await chequeStore.clearLedgerData();
@@ -246,7 +235,6 @@ export function useChequeLedger() {
     markChequesClearedBulk,
     deleteCheque,
     updateBankBalance,
-    loadTestData,
     clearLedgerData,
     exportBackupJson,
     importBackupJson,

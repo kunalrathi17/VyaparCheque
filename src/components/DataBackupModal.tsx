@@ -6,7 +6,6 @@ interface DataBackupModalProps {
   totalCheques: number;
   onExportJson: () => Promise<string | null>;
   onImportJson: (rawJson: string) => Promise<boolean>;
-  onLoadTestData: () => Promise<void>;
   onClearData: () => Promise<void>;
   onClose: () => void;
 }
@@ -15,7 +14,6 @@ export function DataBackupModal({
   totalCheques,
   onExportJson,
   onImportJson,
-  onLoadTestData,
   onClearData,
   onClose,
 }: DataBackupModalProps) {
@@ -56,14 +54,6 @@ export function DataBackupModal({
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleLoadTestData = async () => {
-    setError(null);
-    setBusy(true);
-    await onLoadTestData();
-    setBusy(false);
-    onClose();
   };
 
   const handleConfirmClear = async () => {
@@ -165,25 +155,6 @@ export function DataBackupModal({
                 <span>Choose JSON</span>
               </button>
             </div>
-          </div>
-
-          {/* Load 10 Test Cheques */}
-          <div className="flex flex-col gap-3 rounded-md border border-[#E5E7EB] p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-            <div>
-              <h3 className="text-sm font-semibold text-[#111827]">Load Test Data</h3>
-              <p className="mt-0.5 text-xs text-[#4B5563]">
-                Reload 10 sample cheques (pending, cleared, overdue, and bounced) for testing.
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleLoadTestData()}
-              className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#111827] hover:bg-[#F8F9FA] disabled:opacity-50 sm:h-9 sm:w-auto"
-            >
-              <RotateCcw className="size-4 text-[#4B5563]" />
-              <span>Load 10 Cheques</span>
-            </button>
           </div>
 
           {/* Clear Ledger Data */}

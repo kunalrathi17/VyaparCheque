@@ -44,7 +44,6 @@ export function App() {
     markChequesClearedBulk,
     deleteCheque,
     updateBankBalance,
-    loadTestData,
     clearLedgerData,
     exportBackupJson,
     importBackupJson,
@@ -227,7 +226,6 @@ export function App() {
           totalCheques={cheques.length}
           onExportJson={exportBackupJson}
           onImportJson={importBackupJson}
-          onLoadTestData={loadTestData}
           onClearData={clearLedgerData}
           onClose={() => setDataModalOpen(false)}
         />
