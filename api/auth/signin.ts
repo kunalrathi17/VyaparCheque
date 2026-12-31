@@ -4,7 +4,7 @@ import {
   formatAuthError,
   parseJsonBody,
   toAuthUserDto,
-} from '../../server/supabaseServer';
+} from '../../server/supabaseServer.js';
 
 interface SignInBody {
   email?: string;

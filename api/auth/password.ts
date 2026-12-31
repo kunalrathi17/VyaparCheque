@@ -5,7 +5,7 @@ import {
   getRequestOrigin,
   parseJsonBody,
   requireAuthenticatedUser,
-} from '../../server/supabaseServer';
+} from '../../server/supabaseServer.js';
 
 interface PasswordBody {
   action?: 'forgot' | 'update' | 'resend';

@@ -2,7 +2,7 @@ import {
   RECOVERY_COOKIE_NAME,
   createApiContext,
   toAuthUserDto,
-} from '../../server/supabaseServer';
+} from '../../server/supabaseServer.js';
 
 export async function GET(request: Request) {
   try {

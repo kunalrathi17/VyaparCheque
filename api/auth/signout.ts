@@ -1,4 +1,4 @@
-import { RECOVERY_COOKIE_NAME, createApiContext } from '../../server/supabaseServer';
+import { RECOVERY_COOKIE_NAME, createApiContext } from '../../server/supabaseServer.js';
 
 export async function POST(request: Request) {
   try {

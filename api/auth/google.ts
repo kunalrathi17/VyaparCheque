@@ -2,7 +2,7 @@ import {
   createApiContext,
   formatAuthError,
   getRequestOrigin,
-} from '../../server/supabaseServer';
+} from '../../server/supabaseServer.js';
 
 export async function GET(request: Request) {
   const origin = getRequestOrigin(request);

@@ -4,8 +4,8 @@ import {
   serializeCookieHeader,
   type CookieOptions,
 } from '@supabase/ssr';
-import type { AuthError, SupabaseClient, User } from '@supabase/supabase-js';
-import type { Database } from './databaseTypes';
+import type { AuthError, User } from '@supabase/supabase-js';
+import type { Database } from './databaseTypes.js';
 
 export const RECOVERY_COOKIE_NAME = 'vc_recovery';
 
@@ -75,9 +75,11 @@ interface PendingCookie {
   options: CookieOptions;
 }
 
+export type ServerSupabaseClient = ReturnType<typeof createServerClient<Database>>;
+
 export interface ApiContext {
   request: Request;
-  supabase: SupabaseClient<Database>;
+  supabase: ServerSupabaseClient;
   getCookie: (name: string) => string | undefined;
   setCookie: (name: string, value: string, options?: CookieOptions) => void;
   clearCookie: (name: string) => void;

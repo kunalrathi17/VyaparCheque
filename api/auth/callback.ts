@@ -4,7 +4,7 @@ import {
   createApiContext,
   formatAuthError,
   getRequestOrigin,
-} from '../../server/supabaseServer';
+} from '../../server/supabaseServer.js';
 
 const VALID_OTP_TYPES: ReadonlySet<EmailOtpType> = new Set([
   'signup',

@@ -1,4 +1,4 @@
-import type { Database } from '../server/databaseTypes';
+import type { Database } from '../server/databaseTypes.js';
 import {
   VALID_STATUSES,
   createApiContext,
@@ -10,7 +10,7 @@ import {
   type ChequeInputDto,
   type ChequeRecordDto,
   type ChequeStatusDto,
-} from '../server/supabaseServer';
+} from '../server/supabaseServer.js';
 
 type ChequeInsert = Database['public']['Tables']['cheques']['Insert'];
 type ChequeUpdate = Database['public']['Tables']['cheques']['Update'];

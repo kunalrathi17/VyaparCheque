@@ -5,7 +5,7 @@ import {
   getRequestOrigin,
   parseJsonBody,
   toAuthUserDto,
-} from '../../server/supabaseServer';
+} from '../../server/supabaseServer.js';
 
 interface SignUpBody {
   email?: string;
