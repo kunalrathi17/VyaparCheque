@@ -1,0 +1,83 @@
+import {
+  RECOVERY_COOKIE_NAME,
+  createApiContext,
+  formatAuthError,
+  getRequestOrigin,
+  parseJsonBody,
+  requireAuthenticatedUser,
+} from '../../server/supabaseServer';
+
+interface PasswordBody {
+  action?: 'forgot' | 'update' | 'resend';
+  email?: string;
+  password?: string;
+}
+
+export async function POST(request: Request) {
+  try {
+    const ctx = createApiContext(request);
+    const body = await parseJsonBody<PasswordBody>(request);
+    const origin = getRequestOrigin(request);
+
+    if (body?.action === 'forgot') {
+      const email = typeof body.email === 'string' ? body.email.trim() : '';
+      if (!email) {
+        return ctx.json({ error: 'Enter your email address.' }, 400);
+      }
+      const { error } = await ctx.supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${origin}/api/auth/callback?flow=recovery`,
+      });
+      if (error) {
+        return ctx.json({ error: formatAuthError(error, 'Could not send reset email.') }, 400);
+      }
+      return ctx.json({ ok: true });
+    }
+
+    if (body?.action === 'resend') {
+      const email = typeof body.email === 'string' ? body.email.trim() : '';
+      if (!email) {
+        return ctx.json({ error: 'Email address is required.' }, 400);
+      }
+      const { error } = await ctx.supabase.auth.resend({
+        type: 'signup',
+        email,
+        options: {
+          emailRedirectTo: `${origin}/api/auth/callback`,
+        },
+      });
+      if (error) {
+        return ctx.json(
+          { error: formatAuthError(error, 'Could not resend confirmation email.') },
+          400
+        );
+      }
+      return ctx.json({ ok: true });
+    }
+
+    if (body?.action === 'update') {
+      const auth = await requireAuthenticatedUser(ctx);
+      if (auth.errorResponse) return auth.errorResponse;
+
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (password.length < 6) {
+        return ctx.json({ error: 'New password must be at least 6 characters long.' }, 400);
+      }
+
+      const { error } = await ctx.supabase.auth.updateUser({ password });
+      if (error) {
+        return ctx.json({ error: formatAuthError(error, 'Could not update password.') }, 400);
+      }
+
+      ctx.clearCookie(RECOVERY_COOKIE_NAME);
+      return ctx.json({ ok: true });
+    }
+
+    return ctx.json({ error: 'Invalid password action.' }, 400);
+  } catch (err) {
+    console.error('Password operation failed:', err);
+    return Response.json(
+      { error: err instanceof Error ? err.message : 'Unable to complete password request.' },
+      { status: 500 }
+    );
+  }
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { chequeStore } from '../services/chequeStore';
-import type { ChequeInput, ChequeRecord } from '../types/cheque';
+import { createChequeStore } from '../services/chequeStore';
+import type { ChequeInput, ChequeRecord, UserAccountProfile } from '../types/cheque';
 import { getTodayISO } from '../utils/cashflow';
 
 export interface ToastNotice {
@@ -9,11 +9,18 @@ export interface ToastNotice {
   message: string;
 }
 
-export function useChequeLedger() {
+const EMPTY_CHEQUES: ChequeRecord[] = [];
+
+export function useChequeLedger(userId: string | null) {
   const [bankBalance, setBankBalance] = useState<number>(0);
   const [cheques, setCheques] = useState<ChequeRecord[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [profile, setProfile] = useState<UserAccountProfile | null>(null);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastNotice | null>(null);
+
+  const store = useMemo(() => (userId ? createChequeStore(userId) : null), [userId]);
+  const isReadyForUser = Boolean(userId && loadedUserId === userId);
+  const isLoading = Boolean(userId && !isReadyForUser);
 
   const showToast = useCallback((message: string, kind: ToastNotice['kind'] = 'success') => {
     setToast({ id: Date.now(), kind, message });
@@ -32,29 +39,36 @@ export function useChequeLedger() {
   }, [toast]);
 
   useEffect(() => {
+    if (!store || !userId) return;
+
     let active = true;
-    chequeStore
+    store
       .loadLedger()
       .then((data) => {
         if (!active) return;
         setBankBalance(data.bankBalance);
         setCheques(data.cheques);
+        setProfile(data.profile ?? null);
+        setLoadedUserId(userId);
       })
       .catch((err) => {
         if (!active) return;
+        setLoadedUserId(userId);
         showToast(err instanceof Error ? err.message : 'Failed to load ledger data.', 'error');
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
       });
+
     return () => {
       active = false;
     };
-  }, [showToast]);
+  }, [store, userId, showToast]);
+
+  const activeBankBalance = isReadyForUser ? bankBalance : 0;
+  const activeCheques = isReadyForUser ? cheques : EMPTY_CHEQUES;
+  const activeProfile = isReadyForUser ? profile : null;
 
   const knownParties = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const c of cheques) {
+    for (const c of activeCheques) {
       const clean = c.payeeName.trim();
       const key = clean.toLowerCase();
       if (clean && !seen.has(key)) {
@@ -62,30 +76,34 @@ export function useChequeLedger() {
       }
     }
     return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
-  }, [cheques]);
+  }, [activeCheques]);
 
   const saveCheque = useCallback(
     async (input: ChequeInput, existingId?: string): Promise<ChequeRecord | null> => {
+      if (!store) return null;
       try {
-        const saved = await chequeStore.saveCheque(input, existingId);
-        const latest = await chequeStore.loadLedger();
+        const saved = await store.saveCheque(input, existingId);
+        const latest = await store.loadLedger();
         setBankBalance(latest.bankBalance);
         setCheques(latest.cheques);
-        showToast(existingId ? `Cheque #${saved.chequeNumber} updated` : `Cheque #${saved.chequeNumber} recorded`);
+        showToast(
+          existingId ? `Cheque #${saved.chequeNumber} updated` : `Cheque #${saved.chequeNumber} recorded`
+        );
         return saved;
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not save cheque.', 'error');
         return null;
       }
     },
-    [showToast]
+    [store, showToast]
   );
 
   const markChequeCleared = useCallback(
     async (cheque: ChequeRecord) => {
+      if (!store) return;
       try {
         const todayISO = getTodayISO();
-        const nextCheques = await chequeStore.updateChequesBulk([cheque.id], {
+        const nextCheques = await store.updateChequesBulk([cheque.id], {
           status: 'cleared',
           clearedDate: todayISO,
           bounceReason: undefined,
@@ -97,13 +115,14 @@ export function useChequeLedger() {
         showToast(err instanceof Error ? err.message : 'Could not update cheque.', 'error');
       }
     },
-    [showToast]
+    [store, showToast]
   );
 
   const markChequeBounced = useCallback(
     async (cheque: ChequeRecord, bounceReason: string, bounceDate: string) => {
+      if (!store) return;
       try {
-        const nextCheques = await chequeStore.updateChequesBulk([cheque.id], {
+        const nextCheques = await store.updateChequesBulk([cheque.id], {
           status: 'bounced',
           bounceReason: bounceReason.trim(),
           bounceDate,
@@ -115,13 +134,14 @@ export function useChequeLedger() {
         showToast(err instanceof Error ? err.message : 'Could not update cheque.', 'error');
       }
     },
-    [showToast]
+    [store, showToast]
   );
 
   const markChequeCancelled = useCallback(
     async (cheque: ChequeRecord) => {
+      if (!store) return;
       try {
-        const nextCheques = await chequeStore.updateChequesBulk([cheque.id], {
+        const nextCheques = await store.updateChequesBulk([cheque.id], {
           status: 'cancelled',
           clearedDate: undefined,
           bounceReason: undefined,
@@ -133,15 +153,15 @@ export function useChequeLedger() {
         showToast(err instanceof Error ? err.message : 'Could not cancel cheque.', 'error');
       }
     },
-    [showToast]
+    [store, showToast]
   );
 
   const markChequesClearedBulk = useCallback(
     async (ids: string[]) => {
-      if (ids.length === 0) return;
+      if (!store || ids.length === 0) return;
       try {
         const todayISO = getTodayISO();
-        const nextCheques = await chequeStore.updateChequesBulk(ids, {
+        const nextCheques = await store.updateChequesBulk(ids, {
           status: 'cleared',
           clearedDate: todayISO,
           bounceReason: undefined,
@@ -153,26 +173,28 @@ export function useChequeLedger() {
         showToast(err instanceof Error ? err.message : 'Could not update selected cheques.', 'error');
       }
     },
-    [showToast]
+    [store, showToast]
   );
 
   const deleteCheque = useCallback(
     async (cheque: ChequeRecord) => {
+      if (!store) return;
       try {
-        await chequeStore.deleteCheque(cheque.id);
+        await store.deleteCheque(cheque.id);
         setCheques((prev) => prev.filter((item) => item.id !== cheque.id));
         showToast(`Cheque #${cheque.chequeNumber} deleted`, 'info');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not delete cheque.', 'error');
       }
     },
-    [showToast]
+    [store, showToast]
   );
 
   const updateBankBalance = useCallback(
     async (balance: number): Promise<boolean> => {
+      if (!store) return false;
       try {
-        const nextBalance = await chequeStore.updateBankBalance(balance);
+        const nextBalance = await store.updateBankBalance(balance);
         setBankBalance(nextBalance);
         showToast('Bank balance updated');
         return true;
@@ -181,33 +203,36 @@ export function useChequeLedger() {
         return false;
       }
     },
-    [showToast]
+    [store, showToast]
   );
 
   const clearLedgerData = useCallback(async () => {
+    if (!store) return;
     try {
-      const empty = await chequeStore.clearLedgerData();
+      const empty = await store.clearLedgerData();
       setBankBalance(empty.bankBalance);
       setCheques(empty.cheques);
       showToast('All ledger data cleared', 'info');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not clear ledger data.', 'error');
     }
-  }, [showToast]);
+  }, [store, showToast]);
 
   const exportBackupJson = useCallback(async (): Promise<string | null> => {
+    if (!store) return null;
     try {
-      return await chequeStore.exportBackupJson();
+      return await store.exportBackupJson();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not prepare backup.', 'error');
       return null;
     }
-  }, [showToast]);
+  }, [store, showToast]);
 
   const importBackupJson = useCallback(
     async (rawJson: string): Promise<boolean> => {
+      if (!store) return false;
       try {
-        const restored = await chequeStore.importBackupJson(rawJson);
+        const restored = await store.importBackupJson(rawJson);
         setBankBalance(restored.bankBalance);
         setCheques(restored.cheques);
         showToast(`Backup imported (${restored.cheques.length} cheques)`);
@@ -217,12 +242,13 @@ export function useChequeLedger() {
         return false;
       }
     },
-    [showToast]
+    [store, showToast]
   );
 
   return {
-    bankBalance,
-    cheques,
+    bankBalance: activeBankBalance,
+    cheques: activeCheques,
+    profile: activeProfile,
     knownParties,
     isLoading,
     toast,

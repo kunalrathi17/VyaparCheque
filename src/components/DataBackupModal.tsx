@@ -85,7 +85,7 @@ export function DataBackupModal({
               Backup, Restore &amp; Clear Data
             </h2>
             <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              Currently storing {totalCheques} {totalCheques === 1 ? 'cheque' : 'cheques'} in localStorage.
+              Currently storing {totalCheques} {totalCheques === 1 ? 'cheque' : 'cheques'} in your account.
             </p>
           </div>
           <button
@@ -133,7 +133,7 @@ export function DataBackupModal({
             <div>
               <h3 className="text-sm font-semibold text-[#111827]">Import JSON Backup</h3>
               <p className="mt-0.5 text-xs text-[#4B5563]">
-                Restore a previously exported VyaparCheque JSON file. Replaces current browser data.
+                Restore a previously exported VyaparCheque JSON file. Replaces your current account data.
               </p>
             </div>
             <div>

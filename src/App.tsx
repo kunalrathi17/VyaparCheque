@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { FileSpreadsheet, X } from 'lucide-react';
+import { AuthPage } from './components/AuthPage';
 import { BounceModal } from './components/BounceModal';
 import { CashflowOverview } from './components/CashflowOverview';
 import { ChequeDetailModal } from './components/ChequeDetailModal';
@@ -10,8 +11,15 @@ import { LayoutShell } from './components/LayoutShell';
 import { PartyLedger } from './components/PartyLedger';
 import { PhotoPreviewModal } from './components/PhotoPreviewModal';
 import { ReportsView } from './components/ReportsView';
+import { useAuth } from './hooks/useAuth';
 import { useChequeLedger } from './hooks/useChequeLedger';
-import type { AppView, ChequeFilterState, ChequeRecord, ChequeStatus } from './types/cheque';
+import type {
+  AppView,
+  AuthUser,
+  ChequeFilterState,
+  ChequeRecord,
+  ChequeStatus,
+} from './types/cheque';
 import { getTodayISO } from './utils/cashflow';
 
 const DEFAULT_FILTERS: ChequeFilterState = {
@@ -29,10 +37,16 @@ interface DrawerState {
   defaultPayee?: string;
 }
 
-export function App() {
+interface AuthenticatedLedgerProps {
+  user: AuthUser;
+  onSignOut: () => Promise<void>;
+}
+
+function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
   const {
     bankBalance,
     cheques,
+    profile,
     knownParties,
     isLoading,
     toast,
@@ -47,7 +61,7 @@ export function App() {
     clearLedgerData,
     exportBackupJson,
     importBackupJson,
-  } = useChequeLedger();
+  } = useChequeLedger(user.id);
 
   const todayISO = getTodayISO();
 
@@ -69,6 +83,22 @@ export function App() {
     () => cheques.filter((c) => c.status === 'cleared').length,
     [cheques]
   );
+
+  const accountName = useMemo(() => {
+    const candidates = [
+      profile?.businessName,
+      profile?.fullName,
+      user.businessName,
+      user.fullName,
+      user.email.split('@')[0],
+    ];
+    for (const candidate of candidates) {
+      if (candidate && candidate.trim().length > 0) {
+        return candidate.trim();
+      }
+    }
+    return 'Account';
+  }, [profile?.businessName, profile?.fullName, user.businessName, user.email, user.fullName]);
 
   const handleSelectView = (view: AppView) => {
     setFilters(DEFAULT_FILTERS);
@@ -103,13 +133,16 @@ export function App() {
       onChangeView={handleSelectView}
       onOpenNewCheque={() => openNewChequeDrawer()}
       onOpenDataModal={() => setDataModalOpen(true)}
+      onSignOut={onSignOut}
+      accountName={accountName}
+      accountEmail={user.email}
       todayISO={todayISO}
       pendingCount={pendingCount}
       clearedCount={clearedCount}
     >
       {isLoading ? (
-        <div className="rounded-lg border border-[#E5E7EB] bg-white px-6 py-12 text-center text-sm text-[#4B5563]">
-          Loading ledger…
+        <div className="rounded-lg border border-[#CFD8E3] bg-white px-6 py-12 text-center text-sm text-[#4B5563] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          Loading ledger for {accountName}…
         </div>
       ) : (
         <>
@@ -236,7 +269,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`no-print fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 flex items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm font-medium sm:inset-x-auto sm:right-4 sm:max-w-sm lg:bottom-5 ${
+          className={`no-print fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm font-medium shadow-sm sm:inset-x-auto sm:right-4 sm:max-w-sm lg:bottom-5 ${
             toast.kind === 'error'
               ? 'border-rose-200 bg-rose-50 text-rose-900'
               : toast.kind === 'info'
@@ -257,6 +290,72 @@ export function App() {
       )}
     </LayoutShell>
   );
+}
+
+export function App() {
+  const {
+    user,
+    authLoading,
+    passwordRecoveryMode,
+    authUrlError,
+    clearAuthUrlError,
+    signInWithEmail,
+    signUpWithEmail,
+    resendConfirmationEmail,
+    signInWithGoogle,
+    sendPasswordReset,
+    updatePassword,
+    cancelPasswordRecovery,
+    signOut,
+  } = useAuth();
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#EDF1F7] px-4 text-[#4B5563]">
+        <div className="flex size-10 items-center justify-center rounded-lg bg-[#264182] text-white">
+          <FileSpreadsheet className="size-5" />
+        </div>
+        <p className="mt-3 text-sm font-medium text-[#111827]">Checking session…</p>
+      </div>
+    );
+  }
+
+  if (passwordRecoveryMode) {
+    return (
+      <AuthPage
+        key="recovery"
+        initialMode="recovery"
+        initialError={authUrlError}
+        onClearInitialError={clearAuthUrlError}
+        onSignIn={signInWithEmail}
+        onSignUp={signUpWithEmail}
+        onResendConfirmation={resendConfirmationEmail}
+        onSignInWithGoogle={signInWithGoogle}
+        onSendPasswordReset={sendPasswordReset}
+        onUpdatePassword={updatePassword}
+        onCancelRecovery={cancelPasswordRecovery}
+      />
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthPage
+        key="guest"
+        initialMode="login"
+        initialError={authUrlError}
+        onClearInitialError={clearAuthUrlError}
+        onSignIn={signInWithEmail}
+        onSignUp={signUpWithEmail}
+        onResendConfirmation={resendConfirmationEmail}
+        onSignInWithGoogle={signInWithGoogle}
+        onSendPasswordReset={sendPasswordReset}
+        onUpdatePassword={updatePassword}
+      />
+    );
+  }
+
+  return <AuthenticatedLedger key={user.id} user={user} onSignOut={signOut} />;
 }
 
 export default App;

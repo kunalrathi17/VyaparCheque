@@ -1,14 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import {
   CheckCircle2,
+  Cloud,
   Database,
   FileSpreadsheet,
   FileText,
-  HardDrive,
   LayoutDashboard,
+  LogOut,
   Menu,
   Plus,
   ScrollText,
+  User,
   Users,
   X,
 } from 'lucide-react';
@@ -20,6 +22,9 @@ interface LayoutShellProps {
   onChangeView: (view: AppView) => void;
   onOpenNewCheque: () => void;
   onOpenDataModal: () => void;
+  onSignOut: () => Promise<void>;
+  accountName: string;
+  accountEmail: string;
   todayISO: string;
   pendingCount: number;
   clearedCount: number;
@@ -39,6 +44,9 @@ export function LayoutShell({
   onChangeView,
   onOpenNewCheque,
   onOpenDataModal,
+  onSignOut,
+  accountName,
+  accountEmail,
   todayISO,
   pendingCount,
   clearedCount,
@@ -145,6 +153,15 @@ export function LayoutShell({
 
             <button
               type="button"
+              onClick={() => void onSignOut()}
+              className="hidden h-9 items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-sm font-medium text-[#4B5563] select-none transition-colors hover:bg-[#F8F9FA] hover:text-[#111827] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] lg:inline-flex"
+            >
+              <LogOut className="size-4 shrink-0 text-[#4B5563]" />
+              <span>Sign Out</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenNewCheque}
               aria-label="Record Cheque"
               className="relative inline-flex size-10 items-center justify-center rounded-md bg-[#264182] text-sm font-medium text-white select-none transition-colors hover:bg-[#1E3469] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] sm:h-9 sm:w-auto sm:gap-1.5 sm:py-1.5 sm:pr-3 sm:pl-2.5"
@@ -165,7 +182,7 @@ export function LayoutShell({
         {/* Clean Light Left Navigation Rail (Desktop) */}
         <aside
           aria-label="Primary navigation"
-          className="no-print hidden w-56 shrink-0 flex-col justify-between border-r border-[#CFD8E3] bg-white px-3 py-5 lg:flex"
+          className="no-print hidden w-56 shrink-0 flex-col justify-between overflow-y-auto border-r border-[#CFD8E3] bg-white px-3 py-5 lg:sticky lg:top-16 lg:flex lg:h-[calc(100dvh-4rem)]"
         >
           <nav className="flex flex-col gap-1">
             {navItems.map((item) => {
@@ -208,14 +225,26 @@ export function LayoutShell({
           </nav>
 
           <div className="border-t border-[#E5E7EB] pt-4">
-            <div className="rounded-md bg-[#F8F9FA] px-3 py-2.5 ring-1 ring-inset ring-[#E5E7EB]">
-              <div className="flex items-center gap-2 text-xs font-medium text-[#111827]">
-                <HardDrive className="size-3.5 shrink-0 text-[#4B5563]" />
-                <span>Local ledger storage</span>
+            <div className="rounded-md bg-[#F8FAFC] p-3 ring-1 ring-inset ring-[#DCE3EC]">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-[#EEF2FA] text-[#264182] ring-1 ring-inset ring-[#C7D2FE]">
+                  <User className="size-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold text-[#111827]">
+                    {accountName}
+                  </div>
+                  {accountEmail && (
+                    <div className="truncate text-[11px] text-[#4B5563]" title={accountEmail}>
+                      {accountEmail}
+                    </div>
+                  )}
+                </div>
               </div>
-              <p className="mt-1 text-xs/4 text-[#4B5563]">
-                Saved automatically in this browser. Export JSON backups anytime.
-              </p>
+              <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-emerald-800">
+                <Cloud className="size-3 shrink-0" />
+                <span>Synced to your account</span>
+              </div>
             </div>
           </div>
         </aside>
@@ -291,7 +320,23 @@ export function LayoutShell({
                 </nav>
               </div>
 
-              <div className="mt-4 border-t border-[#E5E7EB] pt-3">
+              <div className="mt-4 space-y-2.5 border-t border-[#E5E7EB] pt-3">
+                <div className="flex items-center gap-2.5 rounded-md bg-[#F8FAFC] px-3 py-2 ring-1 ring-inset ring-[#DCE3EC]">
+                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-[#EEF2FA] text-[#264182] ring-1 ring-inset ring-[#C7D2FE]">
+                    <User className="size-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-semibold text-[#111827]">
+                      {accountName}
+                    </div>
+                    {accountEmail && (
+                      <div className="truncate text-[11px] text-[#4B5563]">
+                        {accountEmail}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -302,6 +347,18 @@ export function LayoutShell({
                 >
                   <Database className="size-4 text-[#4B5563]" />
                   <span>Backup, Restore &amp; Reset</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileDrawerOpen(false);
+                    void onSignOut();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827]"
+                >
+                  <LogOut className="size-4 text-[#4B5563]" />
+                  <span>Sign Out</span>
                 </button>
               </div>
             </div>

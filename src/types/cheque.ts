@@ -35,9 +35,22 @@ export interface ChequeInput {
   bounceDate?: string;
 }
 
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  businessName: string;
+}
+
+export interface UserAccountProfile {
+  fullName: string;
+  businessName: string;
+}
+
 export interface LedgerData {
   bankBalance: number;
   cheques: ChequeRecord[];
+  profile?: UserAccountProfile;
 }
 
 export interface LedgerBackupPayload {
