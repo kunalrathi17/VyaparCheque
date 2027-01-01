@@ -3,6 +3,7 @@ import {
   createApiContext,
   formatAuthError,
   getRequestOrigin,
+  isValidEmailFormat,
   parseJsonBody,
   requireAuthenticatedUser,
 } from '../../server/supabaseServer.js';
@@ -20,9 +21,9 @@ export async function POST(request: Request) {
     const origin = getRequestOrigin(request);
 
     if (body?.action === 'forgot') {
-      const email = typeof body.email === 'string' ? body.email.trim() : '';
-      if (!email) {
-        return ctx.json({ error: 'Enter your email address.' }, 400);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (!email || !isValidEmailFormat(email)) {
+        return ctx.json({ error: 'Enter a valid email address.' }, 400);
       }
       const { error } = await ctx.supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${origin}/api/auth/callback?flow=recovery`,
@@ -34,9 +35,9 @@ export async function POST(request: Request) {
     }
 
     if (body?.action === 'resend') {
-      const email = typeof body.email === 'string' ? body.email.trim() : '';
-      if (!email) {
-        return ctx.json({ error: 'Email address is required.' }, 400);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (!email || !isValidEmailFormat(email)) {
+        return ctx.json({ error: 'Valid email address is required.' }, 400);
       }
       const { error } = await ctx.supabase.auth.resend({
         type: 'signup',
@@ -59,8 +60,8 @@ export async function POST(request: Request) {
       if (auth.errorResponse) return auth.errorResponse;
 
       const password = typeof body.password === 'string' ? body.password : '';
-      if (password.length < 6) {
-        return ctx.json({ error: 'New password must be at least 6 characters long.' }, 400);
+      if (password.length < 6 || password.length > 128) {
+        return ctx.json({ error: 'New password must be between 6 and 128 characters.' }, 400);
       }
 
       const { error } = await ctx.supabase.auth.updateUser({ password });
@@ -76,7 +77,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error('Password operation failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Unable to complete password request.' },
+      { error: 'Unable to complete password request.' },
       { status: 500 }
     );
   }

@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   } catch (err) {
     console.error('Session lookup failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Unable to check auth session.' },
+      { error: 'Unable to check auth session.' },
       { status: 500 }
     );
   }

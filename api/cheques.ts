@@ -1,11 +1,13 @@
 import type { Database } from '../server/databaseTypes.js';
 import {
   CHEQUE_LIST_COLUMNS,
+  MAX_CURRENCY_AMOUNT,
   VALID_STATUSES,
   createApiContext,
   fetchUserCheques,
   getTodayISO,
   isValidIsoDate,
+  isValidUuid,
   mapRowToCheque,
   parseJsonBody,
   requireAuthenticatedUser,
@@ -18,6 +20,7 @@ type ChequeInsert = Database['public']['Tables']['cheques']['Insert'];
 type ChequeUpdate = Database['public']['Tables']['cheques']['Update'];
 
 const MAX_PHOTO_DATA_URL_LENGTH = 450_000;
+const MAX_BULK_UPDATE_IDS = 200;
 const VALID_PHOTO_DATA_URL_REGEX =
   /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -76,8 +79,8 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
 
     const id = new URL(request.url).searchParams.get('id')?.trim() ?? '';
-    if (!id) {
-      return ctx.json({ error: 'Cheque ID is required.' }, 400);
+    if (!isValidUuid(id)) {
+      return ctx.json({ error: 'Valid cheque ID is required.' }, 400);
     }
 
     const { data, error } = await ctx.supabase
@@ -88,7 +91,8 @@ export async function GET(request: Request) {
       .maybeSingle();
 
     if (error) {
-      return ctx.json({ error: error.message || 'Could not load cheque photo.' }, 400);
+      console.error('Cheque photo query error:', error);
+      return ctx.json({ error: 'Could not load cheque photo.' }, 400);
     }
     if (!data) {
       return ctx.json({ error: 'Cheque not found.' }, 404);
@@ -101,7 +105,7 @@ export async function GET(request: Request) {
   } catch (err) {
     console.error('Load cheque photo failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Could not load cheque photo.' },
+      { error: 'Could not load cheque photo.' },
       { status: 500 }
     );
   }
@@ -122,7 +126,7 @@ export async function POST(request: Request) {
     const sanitizedChequeNumber =
       typeof input.chequeNumber === 'string' ? input.chequeNumber.trim() : '';
     const sanitizedPayee =
-      typeof input.payeeName === 'string' ? input.payeeName.trim() : '';
+      typeof input.payeeName === 'string' ? input.payeeName.trim().slice(0, 160) : '';
     const sanitizedAmount = Math.round(Number(input.amount) * 100) / 100;
     const status = VALID_STATUSES.has(input.status) ? input.status : 'pending';
 
@@ -132,8 +136,12 @@ export async function POST(request: Request) {
     if (!sanitizedPayee) {
       return ctx.json({ error: 'Payee name is required.' }, 400);
     }
-    if (!Number.isFinite(sanitizedAmount) || sanitizedAmount <= 0) {
-      return ctx.json({ error: 'Amount must be greater than ₹0.' }, 400);
+    if (
+      !Number.isFinite(sanitizedAmount) ||
+      sanitizedAmount <= 0 ||
+      sanitizedAmount > MAX_CURRENCY_AMOUNT
+    ) {
+      return ctx.json({ error: 'Enter a valid amount greater than ₹0.' }, 400);
     }
     if (!isValidIsoDate(input.issueDate) || !isValidIsoDate(input.chequeDate)) {
       return ctx.json({ error: 'Issue date and cheque date must be valid dates.' }, 400);
@@ -169,8 +177,13 @@ export async function POST(request: Request) {
     }
 
     const notes = typeof input.notes === 'string' ? input.notes.trim().slice(0, 1000) : '';
+    const hasExistingId = body?.existingId !== undefined && body?.existingId !== '';
     const existingId =
       typeof body?.existingId === 'string' ? body.existingId.trim() : '';
+
+    if (hasExistingId && !isValidUuid(existingId)) {
+      return ctx.json({ error: 'Invalid cheque ID.' }, 400);
+    }
 
     if (existingId) {
       const updatePayload: ChequeUpdate = {
@@ -205,7 +218,8 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (error) {
-        return ctx.json({ error: error.message || 'Could not update cheque.' }, 400);
+        console.error('Cheque update error:', error);
+        return ctx.json({ error: 'Could not update cheque.' }, 400);
       }
       if (!data) {
         return ctx.json({ error: 'Cheque not found.' }, 404);
@@ -241,13 +255,14 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
-      return ctx.json({ error: error.message || 'Could not record cheque.' }, 400);
+      console.error('Cheque insert error:', error);
+      return ctx.json({ error: 'Could not record cheque.' }, 400);
     }
     return ctx.json({ cheque: mapRowToCheque(data) });
   } catch (err) {
     console.error('Save cheque failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Could not save cheque.' },
+      { error: 'Could not save cheque.' },
       { status: 500 }
     );
   }
@@ -260,9 +275,16 @@ export async function PATCH(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
 
     const body = await parseJsonBody<BulkPatchBody>(request);
-    const ids = Array.isArray(body?.ids)
-      ? body.ids.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
-      : [];
+    const rawIds = Array.isArray(body?.ids) ? body.ids : [];
+    if (rawIds.length > MAX_BULK_UPDATE_IDS) {
+      return ctx.json({ error: 'Too many cheques selected in one request.' }, 400);
+    }
+    const ids = rawIds
+      .filter((x): x is string => isValidUuid(x))
+      .map((x) => x.trim());
+    if (rawIds.length > 0 && ids.length !== rawIds.length) {
+      return ctx.json({ error: 'One or more cheque IDs are invalid.' }, 400);
+    }
     const patch = body?.patch ?? {};
 
     if (ids.length > 0) {
@@ -302,7 +324,7 @@ export async function PATCH(request: Request) {
         if (typeof patch.payeeName !== 'string' || !patch.payeeName.trim()) {
           return ctx.json({ error: 'Payee name is required.' }, 400);
         }
-        dbPatch.payee_name = patch.payeeName.trim();
+        dbPatch.payee_name = patch.payeeName.trim().slice(0, 160);
       }
 
       if (patch.chequeNumber !== undefined) {
@@ -314,8 +336,13 @@ export async function PATCH(request: Request) {
 
       if (patch.amount !== undefined) {
         const rounded = Math.round(Number(patch.amount) * 100) / 100;
-        if (typeof patch.amount !== 'number' || !Number.isFinite(rounded) || rounded <= 0) {
-          return ctx.json({ error: 'Amount must be greater than ₹0.' }, 400);
+        if (
+          typeof patch.amount !== 'number' ||
+          !Number.isFinite(rounded) ||
+          rounded <= 0 ||
+          rounded > MAX_CURRENCY_AMOUNT
+        ) {
+          return ctx.json({ error: 'Enter a valid amount greater than ₹0.' }, 400);
         }
         dbPatch.amount = rounded;
       }
@@ -349,7 +376,8 @@ export async function PATCH(request: Request) {
           .eq('user_id', auth.user.id);
 
         if (error) {
-          return ctx.json({ error: error.message || 'Could not update selected cheques.' }, 400);
+          console.error('Bulk cheque update error:', error);
+          return ctx.json({ error: 'Could not update selected cheques.' }, 400);
         }
       }
     }
@@ -359,7 +387,7 @@ export async function PATCH(request: Request) {
   } catch (err) {
     console.error('Bulk update failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Could not update cheques.' },
+      { error: 'Could not update cheques.' },
       { status: 500 }
     );
   }
@@ -380,8 +408,8 @@ export async function DELETE(request: Request) {
       }
     }
 
-    if (!id) {
-      return ctx.json({ error: 'Cheque ID is required.' }, 400);
+    if (!isValidUuid(id)) {
+      return ctx.json({ error: 'Valid cheque ID is required.' }, 400);
     }
 
     const { data, error } = await ctx.supabase
@@ -393,7 +421,8 @@ export async function DELETE(request: Request) {
       .maybeSingle();
 
     if (error) {
-      return ctx.json({ error: error.message || 'Could not delete cheque.' }, 400);
+      console.error('Cheque delete error:', error);
+      return ctx.json({ error: 'Could not delete cheque.' }, 400);
     }
     if (!data) {
       return ctx.json({ error: 'Cheque not found.' }, 404);
@@ -403,7 +432,7 @@ export async function DELETE(request: Request) {
   } catch (err) {
     console.error('Delete cheque failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Could not delete cheque.' },
+      { error: 'Could not delete cheque.' },
       { status: 500 }
     );
   }

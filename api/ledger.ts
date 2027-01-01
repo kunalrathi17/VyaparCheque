@@ -1,5 +1,6 @@
 import type { Database } from '../server/databaseTypes.js';
 import {
+  MAX_CURRENCY_AMOUNT,
   createApiContext,
   ensureUserProfile,
   fetchUserCheques,
@@ -18,7 +19,12 @@ interface LedgerPatchBody {
 }
 
 function isValidBalance(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_CURRENCY_AMOUNT
+  );
 }
 
 export async function GET(request: Request) {
@@ -36,7 +42,7 @@ export async function GET(request: Request) {
   } catch (err) {
     console.error('Ledger load failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Failed to load ledger.' },
+      { error: 'Failed to load ledger.' },
       { status: 500 }
     );
   }
@@ -98,7 +104,8 @@ export async function PATCH(request: Request) {
       .single();
 
     if (error) {
-      return ctx.json({ error: error.message || 'Could not update ledger profile.' }, 400);
+      console.error('Ledger profile update error:', error);
+      return ctx.json({ error: 'Could not update ledger profile.' }, 400);
     }
 
     return ctx.json({
@@ -112,7 +119,7 @@ export async function PATCH(request: Request) {
   } catch (err) {
     console.error('Ledger update failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Could not update ledger profile.' },
+      { error: 'Could not update ledger profile.' },
       { status: 500 }
     );
   }

@@ -587,7 +587,7 @@ export function ChequeFormDrawer({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
                 aria-label="Upload cheque leaf photo"
                 onChange={(e) => void handlePhotoSelect(e)}
                 className="sr-only"

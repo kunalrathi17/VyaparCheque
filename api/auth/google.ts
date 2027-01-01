@@ -23,7 +23,9 @@ export async function GET(request: Request) {
     return ctx.redirect(data.url, 302);
   } catch (err) {
     console.error('Google OAuth start failed:', err);
-    const message = err instanceof Error ? err.message : 'Could not start Google Sign-In.';
-    return Response.redirect(`${origin}/?authError=${encodeURIComponent(message)}`, 302);
+    return Response.redirect(
+      `${origin}/?authError=${encodeURIComponent('Could not start Google Sign-In.')}`,
+      302
+    );
   }
 }

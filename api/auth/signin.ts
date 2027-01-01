@@ -2,6 +2,7 @@ import {
   RECOVERY_COOKIE_NAME,
   createApiContext,
   formatAuthError,
+  isValidEmailFormat,
   parseJsonBody,
   toAuthUserDto,
 } from '../../server/supabaseServer.js';
@@ -16,14 +17,14 @@ export async function POST(request: Request) {
     const ctx = createApiContext(request);
     const body = await parseJsonBody<SignInBody>(request);
 
-    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
 
-    if (!email) {
-      return ctx.json({ error: 'Enter your email address.' }, 400);
+    if (!email || !isValidEmailFormat(email)) {
+      return ctx.json({ error: 'Enter a valid email address.' }, 400);
     }
-    if (!password) {
-      return ctx.json({ error: 'Enter your password.' }, 400);
+    if (!password || password.length > 128) {
+      return ctx.json({ error: 'Enter a valid password.' }, 400);
     }
 
     const { data, error } = await ctx.supabase.auth.signInWithPassword({
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error('Sign-in failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Unable to sign in right now.' },
+      { error: 'Unable to sign in right now.' },
       { status: 500 }
     );
   }

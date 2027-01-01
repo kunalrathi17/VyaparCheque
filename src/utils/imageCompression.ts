@@ -9,9 +9,18 @@ const TARGET_MAX_HEIGHT = 700;
 const JPEG_QUALITY = 0.72;
 const MAX_STORED_DATA_URL_LENGTH = 380_000; // ~380 KB max per leaf photo for fast upload and storage
 
+const ALLOWED_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+
 export async function compressChequePhoto(file: File): Promise<CompressedPhotoResult> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Please choose a valid image file (JPG, PNG, or WebP).');
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type.toLowerCase())) {
+    throw new Error('Please choose a valid photo (JPG, PNG, WebP, or HEIC).');
   }
   if (file.size > MAX_RAW_FILE_BYTES) {
     throw new Error('Image is larger than 15 MB. Choose a smaller photo.');

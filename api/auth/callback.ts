@@ -62,7 +62,9 @@ export async function GET(request: Request) {
     return ctx.redirect(`${origin}/`, 302);
   } catch (err) {
     console.error('Auth callback failed:', err);
-    const message = err instanceof Error ? err.message : 'Authentication callback failed.';
-    return Response.redirect(`${origin}/?authError=${encodeURIComponent(message)}`, 302);
+    return Response.redirect(
+      `${origin}/?authError=${encodeURIComponent('Authentication callback failed.')}`,
+      302
+    );
   }
 }

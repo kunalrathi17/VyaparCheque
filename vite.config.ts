@@ -113,7 +113,7 @@ async function dispatchApiRequest(
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.end(
       JSON.stringify({
-        error: err instanceof Error ? err.message : 'Internal server error.',
+        error: 'Internal server error.',
       })
     );
     return true;

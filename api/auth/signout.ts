@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error('Sign-out failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Unable to sign out.' },
+      { error: 'Unable to sign out.' },
       { status: 500 }
     );
   }

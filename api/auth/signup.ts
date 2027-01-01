@@ -3,6 +3,8 @@ import {
   createApiContext,
   formatAuthError,
   getRequestOrigin,
+  isDisposableEmail,
+  isValidEmailFormat,
   parseJsonBody,
   toAuthUserDto,
 } from '../../server/supabaseServer.js';
@@ -19,19 +21,27 @@ export async function POST(request: Request) {
     const ctx = createApiContext(request);
     const body = await parseJsonBody<SignUpBody>(request);
 
-    const fullName = typeof body?.fullName === 'string' ? body.fullName.trim() : '';
-    const businessName = typeof body?.businessName === 'string' ? body.businessName.trim() : '';
-    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+    const fullName =
+      typeof body?.fullName === 'string' ? body.fullName.trim().slice(0, 120) : '';
+    const businessName =
+      typeof body?.businessName === 'string' ? body.businessName.trim().slice(0, 160) : '';
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
 
     if (!fullName) {
       return ctx.json({ error: 'Enter your full name to create an account.' }, 400);
     }
-    if (!email) {
-      return ctx.json({ error: 'Enter your email address.' }, 400);
+    if (!email || !isValidEmailFormat(email)) {
+      return ctx.json({ error: 'Enter a valid email address.' }, 400);
     }
-    if (password.length < 6) {
-      return ctx.json({ error: 'Password must be at least 6 characters long.' }, 400);
+    if (isDisposableEmail(email)) {
+      return ctx.json(
+        { error: 'Please use a permanent email address instead of a disposable email.' },
+        400
+      );
+    }
+    if (password.length < 6 || password.length > 128) {
+      return ctx.json({ error: 'Password must be between 6 and 128 characters.' }, 400);
     }
 
     const origin = getRequestOrigin(request);
@@ -77,7 +87,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error('Sign-up failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Unable to create account right now.' },
+      { error: 'Unable to create account right now.' },
       { status: 500 }
     );
   }

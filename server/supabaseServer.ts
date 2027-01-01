@@ -70,6 +70,42 @@ export const VALID_STATUSES: ReadonlySet<ChequeStatusDto> = new Set([
   'cancelled',
 ]);
 
+export const MAX_CURRENCY_AMOUNT = 1_000_000_000_000;
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SAFE_HOST_REGEX = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
+
+const DISPOSABLE_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
+  'temp-mail.org',
+  'tempmail.com',
+  'mailinator.com',
+  'guerrillamail.com',
+  '10minutemail.com',
+  'yopmail.com',
+  'trashmail.com',
+  'getnada.com',
+  'throwawaymail.com',
+  'dispostable.com',
+  'maildrop.cc',
+]);
+
+export function isValidUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_REGEX.test(value.trim());
+}
+
+export function isValidEmailFormat(value: string): boolean {
+  return value.length <= 254 && EMAIL_REGEX.test(value);
+}
+
+export function isDisposableEmail(email: string): boolean {
+  const atIndex = email.lastIndexOf('@');
+  if (atIndex === -1) return false;
+  const domain = email.slice(atIndex + 1).trim().toLowerCase();
+  return DISPOSABLE_EMAIL_DOMAINS.has(domain);
+}
+
 type ChequeRow = Database['public']['Tables']['cheques']['Row'];
 export type ChequeSummaryRow = Omit<ChequeRow, 'photo_data_url'> & {
   photo_data_url?: string | null;
@@ -119,10 +155,16 @@ export function getTodayISO(): string {
 
 export function getRequestOrigin(request: Request): string {
   const url = new URL(request.url);
-  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
-  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
-  if (forwardedHost) {
-    return `${forwardedProto || 'https'}://${forwardedHost}`;
+  if (process.env.VERCEL === '1') {
+    const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+    const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+    if (
+      forwardedHost &&
+      SAFE_HOST_REGEX.test(forwardedHost) &&
+      (forwardedProto === 'https' || forwardedProto === 'http' || !forwardedProto)
+    ) {
+      return `${forwardedProto || 'https'}://${forwardedHost}`;
+    }
   }
   return url.origin;
 }
