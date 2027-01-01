@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { User, X } from 'lucide-react';
 import type { ActionResult } from '../hooks/useChequeLedger';
 import type { UserAccountProfile } from '../types/cheque';
+import { useDialogFocus } from './useDialogFocus';
 
 interface AccountProfileModalProps {
   profile: UserAccountProfile;
@@ -21,15 +22,13 @@ export function AccountProfileModal({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSubmitting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSubmitting, onClose]);
+  const businessInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useDialogFocus({
+    open: true,
+    onClose,
+    canClose: !isSubmitting,
+    initialFocusRef: businessInputRef,
+  });
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -67,12 +66,14 @@ export function AccountProfileModal({
       />
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="account-profile-title"
-        className="relative z-10 max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border border-[#E5E7EB] bg-white pb-[env(safe-area-inset-bottom)] shadow-lg sm:max-w-md sm:rounded-lg"
+        tabIndex={-1}
+        className="relative z-10 max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border border-[#CFD8E3] bg-white pb-[env(safe-area-inset-bottom)] shadow-lg outline-none sm:max-w-md sm:rounded-lg"
       >
-        <div className="flex items-start justify-between border-b border-[#E5E7EB] px-4 py-4 sm:px-5">
+        <div className="flex items-start justify-between border-b border-[#DCE3EC] px-4 py-4 sm:px-5">
           <div className="flex min-w-0 items-start gap-2.5">
             <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-[#EEF2FA] text-[#264182] ring-1 ring-inset ring-[#C7D2FE]">
               <User className="size-4" />
@@ -94,10 +95,6 @@ export function AccountProfileModal({
             aria-label="Close modal"
             className="relative shrink-0 rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] disabled:opacity-50 sm:p-1.5"
           >
-            <span
-              className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
-              aria-hidden="true"
-            />
             <X className="size-4.5" />
           </button>
         </div>
@@ -111,18 +108,18 @@ export function AccountProfileModal({
               Business / Firm Name
             </label>
             <input
+              ref={businessInputRef}
               id="profile-business-name"
               name="businessName"
               type="text"
               maxLength={160}
-              autoFocus
               value={businessName}
               onChange={(e) => {
                 setBusinessName(e.target.value);
                 if (error) setError(null);
               }}
               placeholder="e.g. Shree Ganesh Enterprises"
-              className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+              className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
             />
             <p className="mt-1 text-xs text-[#4B5563]">
               Shown in your ledger sidebar and account summary.
@@ -147,7 +144,7 @@ export function AccountProfileModal({
                 if (error) setError(null);
               }}
               placeholder="Your name"
-              className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+              className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
             />
           </div>
 
@@ -162,7 +159,7 @@ export function AccountProfileModal({
               type="button"
               disabled={isSubmitting}
               onClick={onClose}
-              className="h-11 flex-1 rounded-md border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] disabled:opacity-50 sm:h-9 sm:flex-none"
+              className="h-11 flex-1 rounded-md border border-[#8492A6] bg-white px-3 text-sm font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] disabled:opacity-50 sm:h-9 sm:flex-none"
             >
               Cancel
             </button>

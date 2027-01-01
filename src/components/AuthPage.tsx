@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -18,6 +18,7 @@ interface AuthPageProps {
   initialMode?: AuthMode;
   initialError?: string | null;
   onClearInitialError?: () => void;
+  onPrefetchWorkspace?: () => void;
   onSignIn: (email: string, password: string) => Promise<{ error?: string }>;
   onSignUp: (input: SignUpInput) => Promise<SignUpResult>;
   onResendConfirmation: (email: string) => Promise<{ error?: string }>;
@@ -54,6 +55,7 @@ export function AuthPage({
   initialMode = 'login',
   initialError = null,
   onClearInitialError,
+  onPrefetchWorkspace,
   onSignIn,
   onSignUp,
   onResendConfirmation,
@@ -77,9 +79,18 @@ export function AuthPage({
   const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
 
+  const loginTabRef = useRef<HTMLButtonElement>(null);
+  const signupTabRef = useRef<HTMLButtonElement>(null);
+  const modeHeadingRef = useRef<HTMLHeadingElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const fullNameInputRef = useRef<HTMLInputElement>(null);
+
   const activeError = error ?? initialError;
 
-  const switchMode = (nextMode: AuthMode) => {
+  const switchMode = (
+    nextMode: AuthMode,
+    options?: { focusTarget?: 'heading' | 'email' | 'tab' }
+  ) => {
     setMode(nextMode);
     setError(null);
     setNotice(null);
@@ -87,6 +98,44 @@ export function AuthPage({
     setPassword('');
     setConfirmPassword('');
     onClearInitialError?.();
+
+    const focusTarget =
+      options?.focusTarget ?? (nextMode === 'forgot' || nextMode === 'recovery' ? 'heading' : 'none');
+
+    if (focusTarget === 'tab') {
+      window.requestAnimationFrame(() => {
+        if (nextMode === 'login') loginTabRef.current?.focus();
+        else if (nextMode === 'signup') signupTabRef.current?.focus();
+      });
+    } else if (focusTarget === 'heading') {
+      window.requestAnimationFrame(() => {
+        if (modeHeadingRef.current) {
+          modeHeadingRef.current.focus();
+        } else {
+          emailInputRef.current?.focus();
+        }
+      });
+    } else if (focusTarget === 'email') {
+      window.requestAnimationFrame(() => {
+        emailInputRef.current?.focus();
+      });
+    }
+  };
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      if (e.key === 'Home') {
+        switchMode('login', { focusTarget: 'tab' });
+        return;
+      }
+      if (e.key === 'End') {
+        switchMode('signup', { focusTarget: 'tab' });
+        return;
+      }
+      const next = mode === 'login' ? 'signup' : 'login';
+      switchMode(next, { focusTarget: 'tab' });
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -94,6 +143,7 @@ export function AuthPage({
     setError(null);
     setNotice(null);
     onClearInitialError?.();
+    onPrefetchWorkspace?.();
 
     const cleanEmail = email.trim();
 
@@ -117,11 +167,13 @@ export function AuthPage({
 
     if (mode === 'signup' && !fullName.trim()) {
       setError('Enter your full name to create an account.');
+      fullNameInputRef.current?.focus();
       return;
     }
 
     if (!cleanEmail) {
       setError('Enter your email address.');
+      emailInputRef.current?.focus();
       return;
     }
 
@@ -180,6 +232,7 @@ export function AuthPage({
     setError(null);
     setNotice(null);
     onClearInitialError?.();
+    onPrefetchWorkspace?.();
     setGooglePending(true);
     const res = await onSignInWithGoogle();
     if (res.error) {
@@ -203,9 +256,11 @@ export function AuthPage({
   };
 
   const isAuthFormBusy = submitting || googlePending || resending;
+  const isTabMode = mode === 'login' || mode === 'signup';
+  const showPasswordHint = mode === 'signup' || mode === 'recovery';
 
   return (
-    <div className="isolate flex min-h-dvh flex-col justify-center bg-[#EDF1F7] px-4 py-8 text-[#111827] sm:px-6">
+    <main className="isolate flex min-h-dvh flex-col justify-center bg-[#EDF1F7] px-4 py-8 text-[#111827] sm:px-6">
       <div className="mx-auto w-full max-w-[440px]">
         {/* Brand Identity */}
         <div className="mb-5 flex flex-col items-center text-center">
@@ -222,17 +277,22 @@ export function AuthPage({
 
         {/* Main Card */}
         <div className="overflow-hidden rounded-lg border border-[#CFD8E3] bg-white shadow-[0_2px_6px_rgba(15,23,42,0.06)]">
-          {/* Login / Sign Up Switch Tabs */}
-          {(mode === 'login' || mode === 'signup') && (
+          {/* Login / Sign Up Switch Tabs with Roving Focus */}
+          {isTabMode && (
             <div
               role="tablist"
               aria-label="Authentication mode"
               className="grid grid-cols-2 border-b border-[#DCE3EC] bg-[#F5F7FC] p-1.5"
             >
               <button
+                ref={loginTabRef}
+                id="tab-login"
                 type="button"
                 role="tab"
                 aria-selected={mode === 'login'}
+                aria-controls="auth-tabpanel"
+                tabIndex={mode === 'login' ? 0 : -1}
+                onKeyDown={handleTabKeyDown}
                 onClick={() => switchMode('login')}
                 className={`h-10 rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] sm:h-9 ${
                   mode === 'login'
@@ -243,9 +303,14 @@ export function AuthPage({
                 Sign In
               </button>
               <button
+                ref={signupTabRef}
+                id="tab-signup"
                 type="button"
                 role="tab"
                 aria-selected={mode === 'signup'}
+                aria-controls="auth-tabpanel"
+                tabIndex={mode === 'signup' ? 0 : -1}
+                onKeyDown={handleTabKeyDown}
                 onClick={() => switchMode('signup')}
                 className={`h-10 rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] sm:h-9 ${
                   mode === 'signup'
@@ -266,7 +331,11 @@ export function AuthPage({
                   <Lock className="size-4" />
                 </span>
                 <div>
-                  <h2 className="text-base font-semibold text-[#111827]">
+                  <h2
+                    ref={modeHeadingRef}
+                    tabIndex={-1}
+                    className="text-base font-semibold text-[#111827] outline-none"
+                  >
                     {mode === 'forgot' ? 'Reset your password' : 'Set a new password'}
                   </h2>
                   <p className="text-xs text-[#4B5563]">
@@ -279,7 +348,14 @@ export function AuthPage({
             </div>
           )}
 
-          <div className="p-5 sm:p-6">
+          <div
+            id={isTabMode ? 'auth-tabpanel' : undefined}
+            role={isTabMode ? 'tabpanel' : undefined}
+            aria-labelledby={
+              isTabMode ? (mode === 'login' ? 'tab-login' : 'tab-signup') : undefined
+            }
+            className="p-5 sm:p-6"
+          >
             {/* Error Banner */}
             {activeError && (
               <div
@@ -328,7 +404,7 @@ export function AuthPage({
                     type="button"
                     disabled={resending}
                     onClick={() => void handleResendConfirmation()}
-                    className="inline-flex h-10 flex-1 items-center justify-center rounded-md border border-[#CFD8E3] bg-white px-3 text-sm font-medium text-[#111827] hover:bg-[#F8FAFC] disabled:opacity-50"
+                    className="inline-flex h-10 flex-1 items-center justify-center rounded-md border border-[#8492A6] bg-white px-3 text-sm font-medium text-[#111827] hover:bg-[#F8FAFC] disabled:opacity-50"
                   >
                     {resending ? 'Sending…' : 'Resend link'}
                   </button>
@@ -336,7 +412,7 @@ export function AuthPage({
                     type="button"
                     onClick={() => {
                       const savedEmail = pendingConfirmationEmail;
-                      switchMode('login');
+                      switchMode('login', { focusTarget: 'email' });
                       setEmail(savedEmail);
                     }}
                     className="inline-flex h-10 flex-1 items-center justify-center rounded-md bg-[#264182] px-3 text-sm font-medium text-white hover:bg-[#1E3469]"
@@ -348,13 +424,15 @@ export function AuthPage({
             ) : (
               <>
                 {/* Google Sign-In on Login & Sign Up */}
-                {(mode === 'login' || mode === 'signup') && (
+                {isTabMode && (
                   <>
                     <button
                       type="button"
                       disabled={isAuthFormBusy}
+                      onMouseEnter={onPrefetchWorkspace}
+                      onFocus={onPrefetchWorkspace}
                       onClick={() => void handleGoogleClick()}
-                      className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-md border border-[#CFD8E3] bg-white px-3.5 text-sm font-medium text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] disabled:opacity-60 sm:h-10"
+                      className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-md border border-[#8492A6] bg-white px-3.5 text-sm font-medium text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] disabled:opacity-60 sm:h-10"
                     >
                       <GoogleIcon />
                       <span>
@@ -367,7 +445,7 @@ export function AuthPage({
                         <div className="w-full border-t border-[#DCE3EC]" />
                       </div>
                       <div className="relative flex justify-center text-xs">
-                        <span className="bg-white px-2.5 font-medium text-[#6B7280]">
+                        <span className="bg-white px-2.5 font-medium text-[#4B5563]">
                           or continue with email
                         </span>
                       </div>
@@ -386,15 +464,17 @@ export function AuthPage({
                           Full Name <span className="text-rose-600">*</span>
                         </label>
                         <input
+                          ref={fullNameInputRef}
                           id="auth-full-name"
                           name="fullName"
                           type="text"
                           autoComplete="name"
                           required
                           value={fullName}
+                          onFocus={onPrefetchWorkspace}
                           onChange={(e) => setFullName(e.target.value)}
                           placeholder="e.g. Rajesh Sharma"
-                          className="mt-1 h-11 w-full rounded-md border border-[#CFD8E3] bg-white px-3 text-base text-[#111827] placeholder:text-[#9CA3AF] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
+                          className="mt-1 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
                         />
                       </div>
 
@@ -404,7 +484,7 @@ export function AuthPage({
                           className="block text-xs font-medium text-[#111827]"
                         >
                           Business / Firm Name{' '}
-                          <span className="font-normal text-[#6B7280]">(Optional)</span>
+                          <span className="font-normal text-[#4B5563]">(Optional)</span>
                         </label>
                         <input
                           id="auth-business-name"
@@ -414,7 +494,7 @@ export function AuthPage({
                           value={businessName}
                           onChange={(e) => setBusinessName(e.target.value)}
                           placeholder="e.g. Shree Ganesh Enterprises"
-                          className="mt-1 h-11 w-full rounded-md border border-[#CFD8E3] bg-white px-3 text-base text-[#111827] placeholder:text-[#9CA3AF] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
+                          className="mt-1 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
                         />
                       </div>
                     </>
@@ -429,15 +509,17 @@ export function AuthPage({
                         Email Address <span className="text-rose-600">*</span>
                       </label>
                       <input
+                        ref={emailInputRef}
                         id="auth-email"
                         name="email"
                         type="email"
                         autoComplete="email"
                         required
                         value={email}
+                        onFocus={onPrefetchWorkspace}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@company.com"
-                        className="mt-1 h-11 w-full rounded-md border border-[#CFD8E3] bg-white px-3 text-base text-[#111827] placeholder:text-[#9CA3AF] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
+                        className="mt-1 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
                       />
                     </div>
                   )}
@@ -455,15 +537,15 @@ export function AuthPage({
                         {mode === 'login' && (
                           <button
                             type="button"
-                            onClick={() => switchMode('forgot')}
-                            className="text-xs font-medium text-[#264182] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182]"
+                            onClick={() => switchMode('forgot', { focusTarget: 'heading' })}
+                            className="inline-flex min-h-[44px] items-center rounded px-2 -mr-2 text-xs font-medium text-[#264182] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] sm:min-h-[36px]"
                           >
                             Forgot password?
                           </button>
                         )}
                       </div>
 
-                      <div className="relative mt-1">
+                      <div className="relative mt-0.5">
                         <input
                           id="auth-password"
                           name="password"
@@ -471,19 +553,20 @@ export function AuthPage({
                           autoComplete={
                             mode === 'login' ? 'current-password' : 'new-password'
                           }
+                          aria-describedby={showPasswordHint ? 'password-requirement-hint' : undefined}
                           required
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder={
-                            mode === 'login' ? 'Enter your password' : 'Minimum 6 characters'
+                            mode === 'login' ? 'Enter your password' : 'Create a password'
                           }
-                          className="h-11 w-full rounded-md border border-[#CFD8E3] bg-white pr-11 pl-3 text-base text-[#111827] placeholder:text-[#9CA3AF] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
+                          className="h-11 w-full rounded-md border border-[#8492A6] bg-white pr-11 pl-3 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
                           aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          className="absolute top-1/2 right-1 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-[#6B7280] hover:bg-[#F8FAFC] hover:text-[#111827]"
+                          className="absolute top-1/2 right-1 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#111827]"
                         >
                           {showPassword ? (
                             <EyeOff className="size-4" />
@@ -492,6 +575,11 @@ export function AuthPage({
                           )}
                         </button>
                       </div>
+                      {showPasswordHint && (
+                        <p id="password-requirement-hint" className="mt-1.5 text-xs text-[#4B5563]">
+                          Minimum 6 characters
+                        </p>
+                      )}
                     </div>
                   )}
 
@@ -512,7 +600,7 @@ export function AuthPage({
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-enter your new password"
-                        className="mt-1 h-11 w-full rounded-md border border-[#CFD8E3] bg-white px-3 text-base text-[#111827] placeholder:text-[#9CA3AF] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
+                        className="mt-1 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-10 sm:text-sm"
                       />
                     </div>
                   )}
@@ -542,8 +630,8 @@ export function AuthPage({
                   {mode === 'forgot' && (
                     <button
                       type="button"
-                      onClick={() => switchMode('login')}
-                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md border border-[#DCE3EC] bg-[#F8FAFC] px-3 text-sm font-medium text-[#4B5563] hover:bg-white hover:text-[#111827]"
+                      onClick={() => switchMode('login', { focusTarget: 'email' })}
+                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md border border-[#8492A6] bg-[#F8FAFC] px-3 text-sm font-medium text-[#4B5563] hover:bg-white hover:text-[#111827]"
                     >
                       <ArrowLeft className="size-4" />
                       <span>Back to Sign In</span>
@@ -554,7 +642,7 @@ export function AuthPage({
                     <button
                       type="button"
                       onClick={() => void onCancelRecovery()}
-                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md border border-[#DCE3EC] bg-[#F8FAFC] px-3 text-sm font-medium text-[#4B5563] hover:bg-white hover:text-[#111827]"
+                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md border border-[#8492A6] bg-[#F8FAFC] px-3 text-sm font-medium text-[#4B5563] hover:bg-white hover:text-[#111827]"
                     >
                       <ArrowLeft className="size-4" />
                       <span>Return to Sign In</span>
@@ -572,6 +660,6 @@ export function AuthPage({
           <span>Each account has its own private cheques and bank balance.</span>
         </p>
       </div>
-    </div>
+    </main>
   );
 }

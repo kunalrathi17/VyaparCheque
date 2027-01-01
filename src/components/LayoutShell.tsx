@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { AppView } from '../types/cheque';
 import { formatDateIN } from '../utils/cashflow';
+import { useDialogFocus } from './useDialogFocus';
 
 interface LayoutShellProps {
   activeView: AppView;
@@ -28,6 +29,7 @@ interface LayoutShellProps {
   todayISO: string;
   pendingCount: number;
   clearedCount: number;
+  ledgerReady?: boolean;
   children: ReactNode;
 }
 
@@ -50,9 +52,15 @@ export function LayoutShell({
   todayISO,
   pendingCount,
   clearedCount,
+  ledgerReady = true,
   children,
 }: LayoutShellProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  const mobileMenuRef = useDialogFocus({
+    open: mobileDrawerOpen,
+    onClose: () => setMobileDrawerOpen(false),
+  });
 
   const navItems: NavItem[] = [
     {
@@ -153,9 +161,10 @@ export function LayoutShell({
 
             <button
               type="button"
+              disabled={!ledgerReady}
               onClick={onOpenNewCheque}
               aria-label="Record Cheque"
-              className="relative inline-flex size-10 items-center justify-center rounded-md bg-[#264182] text-sm font-medium text-white select-none transition-colors hover:bg-[#1E3469] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] sm:h-9 sm:w-auto sm:gap-1.5 sm:py-1.5 sm:pr-3 sm:pl-2.5"
+              className="relative inline-flex size-10 items-center justify-center rounded-md bg-[#264182] text-sm font-medium text-white select-none transition-colors hover:bg-[#1E3469] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] disabled:cursor-not-allowed disabled:opacity-45 sm:h-9 sm:w-auto sm:gap-1.5 sm:py-1.5 sm:pr-3 sm:pl-2.5"
             >
               <span
                 className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
@@ -257,10 +266,12 @@ export function LayoutShell({
               onClick={() => setMobileDrawerOpen(false)}
             />
             <div
+              ref={mobileMenuRef}
               role="dialog"
               aria-modal="true"
               aria-label="Navigation menu"
-              className="relative flex h-dvh w-72 max-w-[85vw] flex-col justify-between overflow-y-auto overscroll-contain border-r border-[#E5E7EB] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+              tabIndex={-1}
+              className="relative flex h-dvh w-72 max-w-[85vw] flex-col justify-between overflow-y-auto overscroll-contain border-r border-[#CFD8E3] bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] outline-none"
             >
               <div>
                 <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">

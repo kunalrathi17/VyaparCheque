@@ -4,6 +4,7 @@ import type { ChequePhotoResult } from '../services/chequeStore';
 import type { ChequeRecord } from '../types/cheque';
 import { formatDateIN, formatINR } from '../utils/cashflow';
 import { StatusPill } from './StatusPill';
+import { useDialogFocus } from './useDialogFocus';
 
 interface PhotoPreviewModalProps {
   cheque: ChequeRecord;
@@ -18,13 +19,10 @@ export function PhotoPreviewModal({ cheque, onLoadPhoto, onClose }: PhotoPreview
     Boolean(cheque.hasPhoto && !cheque.photoDataUrl)
   );
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  const dialogRef = useDialogFocus({
+    open: true,
+    onClose,
+  });
 
   useEffect(() => {
     if (cheque.photoDataUrl || !cheque.hasPhoto) return;
@@ -56,20 +54,22 @@ export function PhotoPreviewModal({ cheque, onLoadPhoto, onClose }: PhotoPreview
   if (!photoUrl && !cheque.hasPhoto) return null;
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4">
+    <div className="no-print fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4">
       <div
-        className="fixed inset-0 bg-[#111827]/35"
+        className="fixed inset-0 bg-[#111827]/40"
         aria-hidden="true"
         onClick={onClose}
       />
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="photo-preview-title"
-        className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#E5E7EB] bg-white"
+        tabIndex={-1}
+        className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#CFD8E3] bg-white shadow-xl outline-none"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#DCE3EC] px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="photo-preview-title" className="text-base font-semibold text-[#111827] tabular-nums">
@@ -87,7 +87,7 @@ export function PhotoPreviewModal({ cheque, onLoadPhoto, onClose }: PhotoPreview
               <a
                 href={photoUrl}
                 download={`cheque-${cheque.chequeNumber}.jpg`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#111827] hover:bg-[#F8F9FA] sm:h-8"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#8492A6] bg-white px-2.5 text-xs font-medium text-[#111827] hover:bg-[#F8F9FA] sm:h-8"
               >
                 <Download className="size-3.5 text-[#4B5563]" />
                 <span className="hidden sm:inline">Save image</span>
@@ -100,10 +100,6 @@ export function PhotoPreviewModal({ cheque, onLoadPhoto, onClose }: PhotoPreview
               aria-label="Close preview"
               className="relative rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] sm:p-1.5"
             >
-              <span
-                className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
-                aria-hidden="true"
-              />
               <X className="size-4.5" />
             </button>
           </div>

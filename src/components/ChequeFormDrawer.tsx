@@ -1,11 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { AlertTriangle, Camera, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { AlertCircle, AlertTriangle, X } from 'lucide-react';
+import {
+  MAX_BOUNCE_REASON_LENGTH,
+  MAX_CHEQUE_NOTES_LENGTH,
+  isValidChequeNumber,
+  isValidIsoDate,
+  paiseToRupeesNumber,
+  parseCurrencyToPaise,
+} from '../../shared/ledgerRules.js';
 import type { SaveChequeResult } from '../hooks/useChequeLedger';
 import type { ChequePhotoResult } from '../services/chequeStore';
 import type { ChequeInput, ChequeRecord, ChequeStatus } from '../types/cheque';
-import { formatINR, getTimingStatus } from '../utils/cashflow';
-import { compressChequePhoto } from '../utils/imageCompression';
+import { formatDateIN, formatINR, getTimingStatus } from '../utils/cashflow';
+import { ChequePhotoUploadField } from './ChequePhotoUploadField';
 import { TimingPill } from './StatusPill';
+import { useDialogFocus } from './useDialogFocus';
 
 export type DrawerMode = 'create' | 'edit' | 'duplicate';
 
@@ -18,7 +27,11 @@ interface ChequeFormDrawerProps {
   existingCheques: ChequeRecord[];
   knownParties: string[];
   onLoadPhoto: (chequeId: string) => Promise<ChequePhotoResult>;
-  onSave: (input: ChequeInput, existingId?: string) => Promise<SaveChequeResult>;
+  onSave: (
+    input: ChequeInput,
+    existingId?: string,
+    options?: { operationId?: string; expectedUpdatedAt?: string }
+  ) => Promise<SaveChequeResult>;
   onClose: () => void;
 }
 
@@ -30,6 +43,13 @@ function suggestNextChequeNumber(raw: string): string {
     }
   }
   return '';
+}
+
+function createOperationUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, '0').slice(-12)}`;
 }
 
 export function ChequeFormDrawer({
@@ -44,14 +64,20 @@ export function ChequeFormDrawer({
   onSave,
   onClose,
 }: ChequeFormDrawerProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   const initialChequeNo =
     mode === 'edit'
       ? initialCheque?.chequeNumber ?? ''
       : mode === 'duplicate'
         ? suggestNextChequeNumber(initialCheque?.chequeNumber ?? '')
         : '';
+
+  const [operationId] = useState<string | undefined>(() =>
+    mode === 'edit' ? undefined : createOperationUuid()
+  );
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState<string | undefined>(
+    mode === 'edit' ? initialCheque?.updatedAt : undefined
+  );
+  const [conflictLatest, setConflictLatest] = useState<ChequeRecord | null>(null);
 
   const [chequeNumber, setChequeNumber] = useState(initialChequeNo);
   const [payeeName, setPayeeName] = useState(
@@ -95,13 +121,13 @@ export function ChequeFormDrawer({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSubmitting) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSubmitting, onClose]);
+  const chequeNoInputRef = useRef<HTMLInputElement>(null);
+  const drawerRef = useDialogFocus<HTMLElement>({
+    open: true,
+    onClose,
+    canClose: !isSubmitting,
+    initialFocusRef: chequeNoInputRef,
+  });
 
   useEffect(() => {
     if (
@@ -139,9 +165,9 @@ export function ChequeFormDrawer({
     photoTouched,
   ]);
 
-  const parsedAmount = Number(amountInput);
-  const isAmountValid = amountInput.trim() !== '' && Number.isFinite(parsedAmount) && parsedAmount > 0;
-  const isChequeNoSixDigits = /^\d{6}$/.test(chequeNumber.trim());
+  const parsedAmountPaise = parseCurrencyToPaise(amountInput, { allowZero: false });
+  const isAmountValid = parsedAmountPaise !== null;
+  const isChequeNoSixDigits = isValidChequeNumber(chequeNumber);
 
   const duplicateMatch = useMemo(() => {
     const clean = chequeNumber.trim();
@@ -162,7 +188,7 @@ export function ChequeFormDrawer({
   }, [knownParties, payeeName]);
 
   const previewTiming = useMemo(() => {
-    if (status !== 'pending' || !chequeDate) return null;
+    if (status !== 'pending' || !isValidIsoDate(chequeDate)) return null;
     return getTimingStatus(
       {
         id: 'preview',
@@ -180,23 +206,20 @@ export function ChequeFormDrawer({
     );
   }, [chequeDate, chequeNumber, issueDate, notes, payeeName, status, todayISO]);
 
-  const handlePhotoSelect = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
+  const applyLatestFromConflict = (latest: ChequeRecord) => {
+    setChequeNumber(latest.chequeNumber);
+    setPayeeName(latest.payeeName);
+    setAmountInput(String(latest.amount));
+    setIssueDate(latest.issueDate);
+    setChequeDate(latest.chequeDate);
+    setStatus(latest.status);
+    setClearedDate(latest.clearedDate ?? todayISO);
+    setBounceDate(latest.bounceDate ?? todayISO);
+    setBounceReason(latest.bounceReason ?? '');
+    setNotes(latest.notes);
+    setExpectedUpdatedAt(latest.updatedAt);
+    setConflictLatest(null);
     setFormError(null);
-    setPhotoBusy(true);
-    try {
-      const result = await compressChequePhoto(file);
-      setPhotoDataUrl(result.dataUrl);
-      setPhotoName(file.name);
-      setPhotoTouched(true);
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to attach photo.');
-    } finally {
-      setPhotoBusy(false);
-    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -204,7 +227,7 @@ export function ChequeFormDrawer({
     setFormError(null);
 
     const cleanChequeNo = chequeNumber.trim();
-    if (!/^\d{6}$/.test(cleanChequeNo)) {
+    if (!isValidChequeNumber(cleanChequeNo)) {
       setFormError('Cheque number must be exactly 6 digits (e.g. 418205).');
       return;
     }
@@ -212,17 +235,27 @@ export function ChequeFormDrawer({
       setFormError('Enter a payee or vendor name.');
       return;
     }
-    if (!isAmountValid) {
-      setFormError('Enter a valid amount greater than ₹0.');
+    if (parsedAmountPaise === null) {
+      setFormError('Enter a valid amount between ₹0.01 and ₹99,999,999,999.99.');
       return;
     }
-    if (!issueDate || !chequeDate) {
-      setFormError('Issue date and cheque date are both required.');
+    if (!isValidIsoDate(issueDate) || !isValidIsoDate(chequeDate)) {
+      setFormError('Issue date and cheque date must be valid calendar dates.');
       return;
     }
-    if (status === 'bounced' && !bounceReason.trim()) {
-      setFormError('Enter a bounce reason when recording a bounced cheque.');
+    if (status === 'cleared' && !isValidIsoDate(clearedDate)) {
+      setFormError('Select a valid cleared date.');
       return;
+    }
+    if (status === 'bounced') {
+      if (!isValidIsoDate(bounceDate)) {
+        setFormError('Select a valid bounce date.');
+        return;
+      }
+      if (!bounceReason.trim()) {
+        setFormError('Enter a bounce reason when recording a bounced cheque.');
+        return;
+      }
     }
 
     const preserveExistingPhoto =
@@ -233,24 +266,32 @@ export function ChequeFormDrawer({
       {
         chequeNumber: cleanChequeNo,
         payeeName: payeeName.trim(),
-        amount: parsedAmount,
-        issueDate,
-        chequeDate,
+        amount: paiseToRupeesNumber(parsedAmountPaise),
+        issueDate: issueDate.trim(),
+        chequeDate: chequeDate.trim(),
         status,
         notes: notes.trim(),
         photoDataUrl: preserveExistingPhoto ? undefined : photoDataUrl,
         photoName: preserveExistingPhoto ? undefined : photoName,
         preserveExistingPhoto,
-        clearedDate: status === 'cleared' ? clearedDate : undefined,
-        bounceDate: status === 'bounced' ? bounceDate : undefined,
+        clearedDate: status === 'cleared' ? clearedDate.trim() : undefined,
+        bounceDate: status === 'bounced' ? bounceDate.trim() : undefined,
         bounceReason: status === 'bounced' ? bounceReason.trim() : undefined,
+        operationId,
       },
-      mode === 'edit' ? initialCheque?.id : undefined
+      mode === 'edit' ? initialCheque?.id : undefined,
+      {
+        operationId,
+        expectedUpdatedAt,
+      }
     );
     setIsSubmitting(false);
 
     if (result.cheque) {
       onClose();
+    } else if (result.conflictLatest) {
+      setConflictLatest(result.conflictLatest);
+      setFormError(result.error || 'This cheque was modified elsewhere while you were editing.');
     } else if (result.error) {
       setFormError(result.error);
     }
@@ -267,16 +308,20 @@ export function ChequeFormDrawer({
       <div
         className="fixed inset-0 bg-[#111827]/30"
         aria-hidden="true"
-        onClick={onClose}
+        onClick={() => {
+          if (!isSubmitting) onClose();
+        }}
       />
 
       <aside
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="cheque-drawer-title"
-        className="relative z-10 flex h-dvh w-full max-w-lg flex-col border-l border-[#E5E7EB] bg-white"
+        tabIndex={-1}
+        className="relative z-10 flex h-dvh w-full max-w-lg flex-col border-l border-[#CFD8E3] bg-white outline-none"
       >
-        <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5 sm:py-4">
+        <div className="flex items-center justify-between border-b border-[#DCE3EC] px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0 pr-2">
             <h2 id="cheque-drawer-title" className="truncate text-base font-semibold text-[#111827]">
               {titleByMode[mode]}
@@ -287,20 +332,54 @@ export function ChequeFormDrawer({
           </div>
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={onClose}
             aria-label="Close entry panel"
-            className="relative shrink-0 rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] sm:p-1.5"
+            className="relative shrink-0 rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] disabled:opacity-50 sm:p-1.5"
           >
-            <span
-              className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
-              aria-hidden="true"
-            />
             <X className="size-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+            {conflictLatest && (
+              <div
+                role="alert"
+                className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+              >
+                <div className="flex items-start gap-2 font-semibold">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-800" />
+                  <span>Newer version found on server</span>
+                </div>
+                <p>
+                  Current server state: <span className="font-semibold uppercase">{conflictLatest.status}</span> ·{' '}
+                  {formatINR(conflictLatest.amount)} · Due {formatDateIN(conflictLatest.chequeDate)}
+                  {conflictLatest.notes ? ` · Note: "${conflictLatest.notes}"` : ''}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => applyLatestFromConflict(conflictLatest)}
+                    className="rounded-md border border-amber-400 bg-white px-2.5 py-1 font-medium text-[#111827] hover:bg-amber-100"
+                  >
+                    Reload latest into form
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpectedUpdatedAt(conflictLatest.updatedAt);
+                      setConflictLatest(null);
+                      setFormError(null);
+                    }}
+                    className="rounded-md bg-[#264182] px-2.5 py-1 font-medium text-white hover:bg-[#1E3469]"
+                  >
+                    Keep my draft &amp; overwrite latest on save
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Row 1: Cheque Number */}
             <div>
               <label
@@ -310,50 +389,41 @@ export function ChequeFormDrawer({
                 Cheque No. (6 digits)
               </label>
               <input
+                ref={chequeNoInputRef}
                 id="cheque-number-field"
                 name="chequeNumber"
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
-                autoFocus
                 required
                 value={chequeNumber}
                 onChange={(e) => {
                   const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 6);
                   setChequeNumber(digitsOnly);
                 }}
-                placeholder="e.g. 418205"
-                className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] tabular-nums placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+                placeholder="6-digit leaf number (e.g. 418205)"
+                className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base font-medium text-[#111827] tabular-nums placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
               />
               {chequeNumber.length > 0 && !isChequeNoSixDigits && (
-                <p className="mt-1 text-xs text-amber-800">
-                  Enter {6 - chequeNumber.length} more{' '}
-                  {6 - chequeNumber.length === 1 ? 'digit' : 'digits'} (6 digits required).
+                <p className="mt-1 text-xs text-rose-700">
+                  Enter all 6 numeric digits of the cheque leaf.
                 </p>
+              )}
+              {duplicateMatch && (
+                <div className="mt-1.5 flex items-start gap-2 rounded-md bg-amber-50 px-2.5 py-2 text-xs text-amber-900 ring-1 ring-inset ring-amber-200">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-700" />
+                  <span>
+                    Cheque #{duplicateMatch.chequeNumber} already exists for{' '}
+                    <span className="font-medium">{duplicateMatch.payeeName}</span> (
+                    {formatINR(duplicateMatch.amount)}). Verify before saving.
+                  </span>
+                </div>
               )}
             </div>
 
-            {/* Duplicate warning */}
-            {duplicateMatch && (
-              <div
-                role="status"
-                className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-              >
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" />
-                <div>
-                  Duplicate warning: Cheque #{duplicateMatch.chequeNumber} is already recorded for{' '}
-                  <span className="font-semibold">{duplicateMatch.payeeName}</span> (
-                  {formatINR(duplicateMatch.amount)}). Verify leaf number before saving.
-                </div>
-              </div>
-            )}
-
-            {/* Payee Name with party autocomplete */}
+            {/* Row 2: Payee with Quick Party Suggestions */}
             <div className="relative">
-              <label
-                htmlFor="payee-name-field"
-                className="block text-sm font-medium text-[#111827]"
-              >
+              <label htmlFor="payee-name-field" className="block text-sm font-medium text-[#111827]">
                 Payee / Vendor Name
               </label>
               <input
@@ -365,7 +435,6 @@ export function ChequeFormDrawer({
                 value={payeeName}
                 onFocus={() => setShowPartySuggestions(true)}
                 onBlur={() => {
-                  // Small delay so suggestion click fires cleanly
                   window.setTimeout(() => setShowPartySuggestions(false), 150);
                 }}
                 onChange={(e) => {
@@ -373,14 +442,14 @@ export function ChequeFormDrawer({
                   setShowPartySuggestions(true);
                 }}
                 placeholder="Start typing vendor or party name"
-                className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+                className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
               />
 
               {showPartySuggestions && filteredParties.length > 0 && (
                 <ul
                   role="listbox"
                   aria-label="Existing party suggestions"
-                  className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-md border border-[#E5E7EB] bg-white py-1"
+                  className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-md border border-[#CFD8E3] bg-white py-1 shadow-sm"
                 >
                   {filteredParties.map((party) => (
                     <li key={party}>
@@ -408,9 +477,9 @@ export function ChequeFormDrawer({
                 <label htmlFor="amount-field" className="block text-sm font-medium text-[#111827]">
                   Amount (₹)
                 </label>
-                {isAmountValid && (
+                {parsedAmountPaise !== null && (
                   <span className="text-xs font-medium text-[#264182] tabular-nums">
-                    {formatINR(parsedAmount)}
+                    {formatINR(paiseToRupeesNumber(parsedAmountPaise))}
                   </span>
                 )}
               </div>
@@ -428,12 +497,12 @@ export function ChequeFormDrawer({
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
                   placeholder="0.00"
-                  className="h-11 w-full rounded-md border border-[#E5E7EB] bg-white pr-3 pl-7 text-base font-medium text-[#111827] tabular-nums placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+                  className="h-11 w-full rounded-md border border-[#8492A6] bg-white pr-3 pl-7 text-base font-medium text-[#111827] tabular-nums placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
                 />
               </div>
               {amountInput.trim() !== '' && !isAmountValid && (
                 <p className="mt-1 text-xs text-rose-700">
-                  Amount must be a positive number greater than ₹0.
+                  Enter an amount between ₹0.01 and ₹99,999,999,999.99 (up to 2 decimal places).
                 </p>
               )}
             </div>
@@ -454,7 +523,7 @@ export function ChequeFormDrawer({
                   required
                   value={issueDate}
                   onChange={(e) => setIssueDate(e.target.value)}
-                  className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+                  className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
                 />
               </div>
 
@@ -477,7 +546,7 @@ export function ChequeFormDrawer({
                   required
                   value={chequeDate}
                   onChange={(e) => setChequeDate(e.target.value)}
-                  className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+                  className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
                 />
               </div>
             </div>
@@ -491,8 +560,13 @@ export function ChequeFormDrawer({
                 id="status-field"
                 name="status"
                 value={status}
-                onChange={(e) => setStatus(e.target.value as ChequeStatus)}
-                className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-base text-[#111827] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+                onChange={(e) => {
+                  const next = e.target.value as ChequeStatus;
+                  setStatus(next);
+                  if (next === 'cleared' && !clearedDate) setClearedDate(todayISO);
+                  if (next === 'bounced' && !bounceDate) setBounceDate(todayISO);
+                }}
+                className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-2.5 text-base text-[#111827] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
               >
                 <option value="pending">Pending (Issued / Uncleared)</option>
                 <option value="cleared">Cleared</option>
@@ -502,7 +576,7 @@ export function ChequeFormDrawer({
             </div>
 
             {status === 'cleared' && (
-              <div className="rounded-md bg-[#F8F9FA] p-3 ring-1 ring-inset ring-[#E5E7EB]">
+              <div className="rounded-md bg-[#F8F9FA] p-3 ring-1 ring-inset ring-[#CFD8E3]">
                 <label
                   htmlFor="cleared-date-field"
                   className="block text-xs font-medium text-[#111827]"
@@ -513,9 +587,10 @@ export function ChequeFormDrawer({
                   id="cleared-date-field"
                   name="clearedDate"
                   type="date"
+                  required
                   value={clearedDate}
                   onChange={(e) => setClearedDate(e.target.value)}
-                  className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+                  className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
                 />
               </div>
             )}
@@ -533,9 +608,10 @@ export function ChequeFormDrawer({
                     id="drawer-bounce-date"
                     name="bounceDate"
                     type="date"
+                    required
                     value={bounceDate}
                     onChange={(e) => setBounceDate(e.target.value)}
-                    className="mt-1 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-base text-[#111827] tabular-nums sm:h-9 sm:text-sm"
+                    className="mt-1 h-11 w-full rounded-md border border-[#8492A6] bg-white px-2.5 text-base text-[#111827] tabular-nums sm:h-9 sm:text-sm"
                   />
                 </div>
                 <div>
@@ -550,10 +626,11 @@ export function ChequeFormDrawer({
                     name="bounceReason"
                     type="text"
                     required
+                    maxLength={MAX_BOUNCE_REASON_LENGTH}
                     value={bounceReason}
                     onChange={(e) => setBounceReason(e.target.value)}
                     placeholder="e.g. Insufficient Funds"
-                    className="mt-1 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 text-base text-[#111827] sm:h-9 sm:text-sm"
+                    className="mt-1 h-11 w-full rounded-md border border-[#8492A6] bg-white px-2.5 text-base text-[#111827] sm:h-9 sm:text-sm"
                   />
                 </div>
               </div>
@@ -568,82 +645,27 @@ export function ChequeFormDrawer({
                 id="notes-field"
                 name="notes"
                 type="text"
+                maxLength={MAX_CHEQUE_NOTES_LENGTH}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="e.g. INV-2026/914 — Raw material bill"
-                className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+                className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
               />
             </div>
 
-            {/* Optional Cheque Leaf Photo */}
-            <div>
-              <div className="flex items-center justify-between">
-                <label className="block text-sm font-medium text-[#111827]">
-                  Cheque Leaf Photo (Optional)
-                </label>
-                <span className="text-xs text-[#4B5563]">Auto-compressed for fast upload</span>
-              </div>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                aria-label="Upload cheque leaf photo"
-                onChange={(e) => void handlePhotoSelect(e)}
-                className="sr-only"
-              />
-
-              {photoDataUrl ? (
-                <div className="mt-1.5 rounded-md border border-[#E5E7EB] bg-[#F8F9FA] p-2.5">
-                  <img
-                    src={photoDataUrl}
-                    alt="Cheque leaf preview"
-                    className="max-h-40 w-full rounded border border-[#E5E7EB] bg-white object-contain"
-                  />
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="truncate text-xs text-[#4B5563]">
-                      {photoName || 'Attached cheque leaf'}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={photoBusy}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#111827] hover:bg-[#F8F9FA]"
-                      >
-                        Replace
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPhotoDataUrl(undefined);
-                          setPhotoName(undefined);
-                          setPhotoTouched(true);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-800 hover:bg-rose-100"
-                      >
-                        <Trash2 className="size-3" />
-                        <span>Remove</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : loadingExistingPhoto ? (
-                <div className="mt-1.5 rounded-md border border-[#E5E7EB] bg-[#F8F9FA] px-4 py-4 text-center text-xs text-[#4B5563]">
-                  Loading attached cheque leaf photo…
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={photoBusy}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="mt-1.5 flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-[#D1D5DB] bg-[#F8F9FA] px-4 py-4 text-sm text-[#4B5563] transition-colors hover:border-[#264182] hover:bg-[#EEF2FA]/50 hover:text-[#111827]"
-                >
-                  <Camera className="size-4 shrink-0" />
-                  <span>{photoBusy ? 'Compressing photo…' : 'Attach cheque leaf photo (JPG / PNG)'}</span>
-                </button>
-              )}
-            </div>
+            <ChequePhotoUploadField
+              photoDataUrl={photoDataUrl}
+              photoName={photoName}
+              loadingExistingPhoto={loadingExistingPhoto}
+              photoBusy={photoBusy}
+              onBusyChange={setPhotoBusy}
+              onError={setFormError}
+              onChange={({ dataUrl, name }) => {
+                setPhotoDataUrl(dataUrl);
+                setPhotoName(name);
+                setPhotoTouched(true);
+              }}
+            />
 
             {formError && (
               <div role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-800">
@@ -652,11 +674,12 @@ export function ChequeFormDrawer({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#E5E7EB] bg-[#F8F9FA] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#DCE3EC] bg-[#F8F9FA] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={onClose}
-              className="h-11 flex-1 rounded-md border border-[#E5E7EB] bg-white px-3.5 text-sm font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] sm:h-9 sm:flex-none"
+              className="h-11 flex-1 rounded-md border border-[#8492A6] bg-white px-3.5 text-sm font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] disabled:opacity-50 sm:h-9 sm:flex-none"
             >
               Cancel
             </button>

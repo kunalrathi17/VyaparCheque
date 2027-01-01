@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Calendar, CalendarDays, CheckCircle2, Plus } from 'lucide-react';
-import type { ChequeRecord } from '../types/cheque';
+import type { ChequeRecord, LedgerSummary } from '../types/cheque';
 import {
   computeDailyPayoutWindow,
   formatDateIN,
@@ -13,6 +13,7 @@ import { StatusPill } from './StatusPill';
 
 interface DailyPayoutStripProps {
   cheques: ChequeRecord[];
+  serverSummary?: LedgerSummary | null;
   todayISO: string;
   selectedDate: string;
   onSelectDate: (dateISO: string) => void;
@@ -24,6 +25,7 @@ interface DailyPayoutStripProps {
 
 export function DailyPayoutStrip({
   cheques,
+  serverSummary,
   todayISO,
   selectedDate,
   onSelectDate,
@@ -33,8 +35,8 @@ export function DailyPayoutStrip({
   onScheduleForDate,
 }: DailyPayoutStripProps) {
   const windowSlots = useMemo(
-    () => computeDailyPayoutWindow(cheques, todayISO, 14),
-    [cheques, todayISO]
+    () => computeDailyPayoutWindow(cheques, todayISO, 14, serverSummary),
+    [cheques, todayISO, serverSummary]
   );
 
   const selectedSlot = useMemo(
@@ -78,7 +80,7 @@ export function DailyPayoutStrip({
               onChange={(e) => {
                 if (e.target.value) onSelectDate(e.target.value);
               }}
-              className="h-9 w-full rounded-md border border-[#E5E7EB] bg-white pr-2.5 pl-8 text-base text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none sm:w-auto sm:text-sm"
+              className="h-9 w-full rounded-md border border-[#8492A6] bg-white pr-2.5 pl-8 text-base text-[#111827] tabular-nums focus:border-[#264182] focus:outline-none sm:w-auto sm:text-sm"
             />
           </div>
         </div>
@@ -90,7 +92,7 @@ export function DailyPayoutStrip({
           {windowSlots.map((slot) => {
             const isSelected = slot.date === selectedDate;
             const isToday = slot.date === todayISO;
-            const pendingCount = slot.cheques.filter((c) => c.status === 'pending').length;
+            const pendingCount = slot.pendingCount;
 
             return (
               <button

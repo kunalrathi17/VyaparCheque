@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronRight, Image as ImageIcon, Pencil, Plus, Search, X } from 'lucide-react';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import type { ChequeRecord, PartySummary } from '../types/cheque';
 import { computePartyLedgers, formatDateIN, formatINR } from '../utils/cashflow';
 import { StatusPill } from './StatusPill';
+import { useDialogFocus } from './useDialogFocus';
 
 interface PartyLedgerProps {
   cheques: ChequeRecord[];
@@ -24,6 +26,7 @@ export function PartyLedger({
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<PartySortKey>('pending');
   const [activePartyKey, setActivePartyKey] = useState<string | null>(null);
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   const parties = useMemo(() => computePartyLedgers(cheques), [cheques]);
 
@@ -57,16 +60,10 @@ export function PartyLedger({
     return parties.find((p) => p.partyKey === activePartyKey) ?? null;
   }, [activePartyKey, parties]);
 
-  useEffect(() => {
-    if (!activeParty) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setActivePartyKey(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeParty]);
+  const drawerRef = useDialogFocus<HTMLElement>({
+    open: Boolean(activeParty),
+    onClose: () => setActivePartyKey(null),
+  });
 
   return (
     <div className="flex flex-col gap-3.5 sm:gap-5">
@@ -95,7 +92,7 @@ export function PartyLedger({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search vendor or payee…"
-            className="h-10 w-full rounded-md border border-[#E5E7EB] bg-white pr-3 pl-9 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
+            className="h-10 w-full rounded-md border border-[#8492A6] bg-white pr-3 pl-9 text-base text-[#111827] placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-9 sm:text-sm"
           />
         </div>
 
@@ -108,7 +105,7 @@ export function PartyLedger({
             name="partySort"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as PartySortKey)}
-            className="h-10 flex-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-base text-[#111827] focus:border-[#264182] focus:outline-none sm:h-9 sm:flex-none sm:text-sm"
+            className="h-10 flex-1 rounded-md border border-[#8492A6] bg-white px-2.5 text-base text-[#111827] focus:border-[#264182] focus:outline-none sm:h-9 sm:flex-none sm:text-sm"
           >
             <option value="pending">Pending exposure (High–Low)</option>
             <option value="issued">Total issued (High–Low)</option>
@@ -129,7 +126,8 @@ export function PartyLedger({
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-[#CFD8E3] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
-          <div className="hidden overflow-x-auto lg:block">
+          {isDesktop ? (
+          <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[#DCE3EC] bg-[#F1F5F9] text-xs font-medium text-[#4B5563]">
@@ -211,9 +209,8 @@ export function PartyLedger({
               </tbody>
             </table>
           </div>
-
-          {/* Mobile / Tablet Cards */}
-          <ul role="list" className="divide-y divide-[#DCE3EC] lg:hidden">
+          ) : (
+          <ul role="list" className="divide-y divide-[#DCE3EC]">
             {filteredParties.map((party) => (
               <li key={party.partyKey} className="p-3.5 sm:p-4">
                 <button
@@ -264,6 +261,7 @@ export function PartyLedger({
               </li>
             ))}
           </ul>
+          )}
         </div>
       )}
 
@@ -277,10 +275,12 @@ export function PartyLedger({
           />
 
           <aside
+            ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="party-drawer-title"
-            className="relative z-10 flex h-dvh w-full max-w-xl flex-col border-l border-[#E5E7EB] bg-white pb-[env(safe-area-inset-bottom)]"
+            tabIndex={-1}
+            className="relative z-10 flex h-dvh w-full max-w-xl flex-col border-l border-[#CFD8E3] bg-white pb-[env(safe-area-inset-bottom)] outline-none"
           >
             <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-4 py-4 sm:px-5">
               <div className="min-w-0">

@@ -6,16 +6,35 @@ import {
 } from '@supabase/ssr';
 import type { AuthError, User } from '@supabase/supabase-js';
 import type { Database } from './databaseTypes.js';
+import {
+  CHEQUE_STATUSES,
+  DEFAULT_LEDGER_PAGE_SIZE,
+  MAX_CURRENCY_AMOUNT,
+  MAX_LEDGER_PAGE_SIZE,
+  isValidIsoDate,
+  isValidUuid,
+  type ChequeStatus,
+} from '../shared/ledgerRules.js';
+
+export { MAX_CURRENCY_AMOUNT, isValidIsoDate, isValidUuid };
 
 export const RECOVERY_COOKIE_NAME = 'vc_recovery';
 
-export type ChequeStatusDto = 'pending' | 'cleared' | 'bounced' | 'cancelled';
+export type ChequeStatusDto = ChequeStatus;
 
 export interface AuthUserDto {
   id: string;
   email: string;
   fullName: string;
   businessName: string;
+}
+
+export interface ChequeEventDto {
+  id: string;
+  chequeId: string;
+  action: 'created' | 'updated' | 'cleared' | 'bounced' | 'cancelled' | 'archived';
+  reason?: string;
+  createdAt: string;
 }
 
 export interface ChequeRecordDto {
@@ -33,6 +52,7 @@ export interface ChequeRecordDto {
   clearedDate?: string;
   bounceReason?: string;
   bounceDate?: string;
+  operationId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -51,31 +71,73 @@ export interface ChequeInputDto {
   clearedDate?: string;
   bounceReason?: string;
   bounceDate?: string;
+  operationId?: string;
+}
+
+export interface PayoutWindowBucketDto {
+  date: string;
+  count: number;
+  amountPaise: string;
+}
+
+export interface LedgerSummaryDto {
+  totalActiveCount: number;
+  pendingCount: number;
+  pendingPaise: string;
+  overdueCount: number;
+  overduePaise: string;
+  dueTodayCount: number;
+  dueTodayPaise: string;
+  clearedMonthCount: number;
+  clearedMonthPaise: string;
+  bouncedCount: number;
+  bouncedPaise: string;
+  cancelledCount: number;
+  cancelledPaise: string;
+  selectedDayOnlyCount: number;
+  selectedDayOnlyPaise: string;
+  dayPlusOverdueCount: number;
+  dayPlusOverduePaise: string;
+  throughDateCount: number;
+  throughDatePaise: string;
+  payoutWindow: PayoutWindowBucketDto[];
+  snapshotAt: string;
+}
+
+export interface LedgerCursorDto {
+  createdAt: string;
+  id: string;
+}
+
+export interface LedgerPaginationDto {
+  hasMore: boolean;
+  nextCursor: LedgerCursorDto | null;
+  pageSize: number;
+  totalActiveCount: number;
+  loadedCount: number;
+  isComplete: boolean;
+  snapshotAt: string;
 }
 
 export interface LedgerDataDto {
   bankBalance: number;
+  balanceConfirmedAt: string | null;
   lastBalancePromptDate: string | null;
   cheques: ChequeRecordDto[];
   profile: {
     fullName: string;
     businessName: string;
   };
+  summary: LedgerSummaryDto;
+  pagination: LedgerPaginationDto;
 }
 
-export const VALID_STATUSES: ReadonlySet<ChequeStatusDto> = new Set([
-  'pending',
-  'cleared',
-  'bounced',
-  'cancelled',
-]);
+export const VALID_STATUSES: ReadonlySet<ChequeStatusDto> = new Set(CHEQUE_STATUSES);
 
-export const MAX_CURRENCY_AMOUNT = 1_000_000_000_000;
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SAFE_HOST_REGEX = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
+const ISO_TIMESTAMP_REGEX =
+  /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/;
 
 const DISPOSABLE_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   'temp-mail.org',
@@ -91,8 +153,8 @@ const DISPOSABLE_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   'maildrop.cc',
 ]);
 
-export function isValidUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID_REGEX.test(value.trim());
+export function isValidIsoTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && ISO_TIMESTAMP_REGEX.test(value.trim());
 }
 
 export function isValidEmailFormat(value: string): boolean {
@@ -112,20 +174,7 @@ export type ChequeSummaryRow = Omit<ChequeRow, 'photo_data_url'> & {
 };
 
 export const CHEQUE_LIST_COLUMNS =
-  'id, user_id, cheque_number, payee_name, amount, issue_date, cheque_date, status, notes, has_photo, photo_name, cleared_date, bounce_reason, bounce_date, created_at, updated_at' as const;
-
-export function isValidIsoDate(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
-  const [y, m, d] = trimmed.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return (
-    dt.getUTCFullYear() === y &&
-    dt.getUTCMonth() === m - 1 &&
-    dt.getUTCDate() === d
-  );
-}
+  'id, user_id, cheque_number, payee_name, amount, issue_date, cheque_date, status, notes, has_photo, photo_name, cleared_date, bounce_reason, bounce_date, operation_id, archived_at, void_reason, created_at, updated_at' as const;
 
 interface PendingCookie {
   name: string;
@@ -352,6 +401,7 @@ export function mapRowToCheque(row: ChequeSummaryRow): ChequeRecordDto {
     clearedDate: row.cleared_date ?? undefined,
     bounceReason: row.bounce_reason ?? undefined,
     bounceDate: row.bounce_date ?? undefined,
+    operationId: row.operation_id ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -362,12 +412,13 @@ export async function ensureUserProfile(
   userId: string
 ): Promise<{
   bankBalance: number;
+  balanceConfirmedAt: string | null;
   lastBalancePromptDate: string | null;
   profile: { fullName: string; businessName: string };
 }> {
   const { data, error } = await ctx.supabase
     .from('profiles')
-    .select('bank_balance, balance_prompt_date, full_name, business_name')
+    .select('bank_balance, balance_confirmed_at, balance_prompt_date, full_name, business_name')
     .eq('id', userId)
     .maybeSingle();
 
@@ -378,6 +429,7 @@ export async function ensureUserProfile(
   if (data) {
     return {
       bankBalance: Number(data.bank_balance ?? 0),
+      balanceConfirmedAt: data.balance_confirmed_at ?? null,
       lastBalancePromptDate: data.balance_prompt_date ?? null,
       profile: {
         fullName: data.full_name ?? '',
@@ -397,7 +449,7 @@ export async function ensureUserProfile(
       },
       { onConflict: 'id', ignoreDuplicates: true }
     )
-    .select('bank_balance, balance_prompt_date, full_name, business_name')
+    .select('bank_balance, balance_confirmed_at, balance_prompt_date, full_name, business_name')
     .maybeSingle();
 
   if (upsertError) {
@@ -406,6 +458,7 @@ export async function ensureUserProfile(
 
   return {
     bankBalance: Number(created?.bank_balance ?? 0),
+    balanceConfirmedAt: created?.balance_confirmed_at ?? null,
     lastBalancePromptDate: created?.balance_prompt_date ?? null,
     profile: {
       fullName: created?.full_name ?? '',
@@ -414,19 +467,134 @@ export async function ensureUserProfile(
   };
 }
 
-export async function fetchUserCheques(
+export interface FetchChequesPageOptions {
+  cursorCreatedAt?: string;
+  cursorId?: string;
+  limit?: number;
+  snapshotAt?: string;
+}
+
+export interface FetchChequesPageResult {
+  cheques: ChequeRecordDto[];
+  hasMore: boolean;
+  nextCursor: LedgerCursorDto | null;
+  pageSize: number;
+}
+
+export async function fetchUserChequesPage(
   ctx: ApiContext,
-  userId: string
-): Promise<ChequeRecordDto[]> {
-  const { data, error } = await ctx.supabase
+  userId: string,
+  options: FetchChequesPageOptions = {}
+): Promise<FetchChequesPageResult> {
+  const requestedLimit = Number(options.limit ?? DEFAULT_LEDGER_PAGE_SIZE);
+  const pageSize =
+    Number.isFinite(requestedLimit) && requestedLimit >= 1
+      ? Math.min(Math.floor(requestedLimit), MAX_LEDGER_PAGE_SIZE)
+      : DEFAULT_LEDGER_PAGE_SIZE;
+
+  let query = ctx.supabase
     .from('cheques')
     .select(CHEQUE_LIST_COLUMNS)
     .eq('user_id', userId)
-    .order('created_at', { ascending: false });
+    .is('archived_at', null);
+
+  if (options.snapshotAt && isValidIsoTimestamp(options.snapshotAt)) {
+    query = query.lte('created_at', options.snapshotAt.trim());
+  }
+
+  if (
+    options.cursorCreatedAt &&
+    options.cursorId &&
+    isValidIsoTimestamp(options.cursorCreatedAt) &&
+    isValidUuid(options.cursorId)
+  ) {
+    const cAt = options.cursorCreatedAt.trim();
+    const cId = options.cursorId.trim();
+    query = query.or(`created_at.lt.${cAt},and(created_at.eq.${cAt},id.lt.${cId})`);
+  }
+
+  const { data, error } = await query
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(pageSize + 1);
 
   if (error) {
     throw new Error(error.message || 'Failed to load cheques.');
   }
 
-  return (data ?? []).map(mapRowToCheque);
+  const rows = (data ?? []) as ChequeSummaryRow[];
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  const cheques = pageRows.map(mapRowToCheque);
+  const last = cheques[cheques.length - 1];
+
+  return {
+    cheques,
+    hasMore,
+    nextCursor: hasMore && last ? { createdAt: last.createdAt, id: last.id } : null,
+    pageSize,
+  };
+}
+
+function asStringPaise(value: unknown): string {
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(Math.trunc(value));
+  return '0';
+}
+
+export async function fetchLedgerSummary(
+  ctx: ApiContext,
+  todayISO: string,
+  selectedDateISO?: string
+): Promise<LedgerSummaryDto> {
+  const safeToday = isValidIsoDate(todayISO) ? todayISO : getTodayISO();
+  const safeSelected =
+    selectedDateISO && isValidIsoDate(selectedDateISO) ? selectedDateISO : safeToday;
+
+  const { data, error } = await ctx.supabase.rpc('get_ledger_summary', {
+    p_today: safeToday,
+    p_selected_date: safeSelected,
+  });
+
+  if (error || !data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error(error?.message || 'Failed to aggregate ledger summary.');
+  }
+
+  const raw = data as Record<string, unknown>;
+  const rawWindow = Array.isArray(raw.payout_window) ? raw.payout_window : [];
+  const payoutWindow: PayoutWindowBucketDto[] = rawWindow
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      date: typeof item.date === 'string' ? item.date : '',
+      count: Number(item.count ?? 0),
+      amountPaise: asStringPaise(item.amount_paise),
+    }))
+    .filter((item) => isValidIsoDate(item.date));
+
+  return {
+    totalActiveCount: Number(raw.total_active_count ?? 0),
+    pendingCount: Number(raw.pending_count ?? 0),
+    pendingPaise: asStringPaise(raw.pending_paise),
+    overdueCount: Number(raw.overdue_count ?? 0),
+    overduePaise: asStringPaise(raw.overdue_paise),
+    dueTodayCount: Number(raw.due_today_count ?? 0),
+    dueTodayPaise: asStringPaise(raw.due_today_paise),
+    clearedMonthCount: Number(raw.cleared_month_count ?? 0),
+    clearedMonthPaise: asStringPaise(raw.cleared_month_paise),
+    bouncedCount: Number(raw.bounced_count ?? 0),
+    bouncedPaise: asStringPaise(raw.bounced_paise),
+    cancelledCount: Number(raw.cancelled_count ?? 0),
+    cancelledPaise: asStringPaise(raw.cancelled_paise),
+    selectedDayOnlyCount: Number(raw.selected_day_only_count ?? 0),
+    selectedDayOnlyPaise: asStringPaise(raw.selected_day_only_paise),
+    dayPlusOverdueCount: Number(raw.day_plus_overdue_count ?? 0),
+    dayPlusOverduePaise: asStringPaise(raw.day_plus_overdue_paise),
+    throughDateCount: Number(raw.through_date_count ?? 0),
+    throughDatePaise: asStringPaise(raw.through_date_paise),
+    payoutWindow,
+    snapshotAt:
+      typeof raw.snapshot_at === 'string' && raw.snapshot_at
+        ? raw.snapshot_at
+        : new Date().toISOString(),
+  };
 }

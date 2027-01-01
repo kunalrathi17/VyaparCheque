@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "outDir": ".tmp-test-build",
+    "rootDir": "."
+  },
+  "include": [
+    "shared/**/*.ts",
+    "server/**/*.ts",
+    "api/**/*.ts",
+    "src/types/cheque.ts",
+    "src/utils/cashflow.ts",
+    "src/services/chequeStore.ts",
+    "tests/**/*.ts"
+  ]
+}

@@ -34,6 +34,13 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  /* Ensure accessible placeholder & border contrast on light surfaces */
+  input::placeholder,
+  textarea::placeholder {
+    color: #64748B;
+    opacity: 1;
+  }
+
   /* Ensure crisp tabular numeric alignment everywhere currency/dates/cheques appear */
   input[type="number"],
   input[type="date"],

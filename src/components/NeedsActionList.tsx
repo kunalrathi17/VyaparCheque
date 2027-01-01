@@ -1,10 +1,18 @@
 import { AlertCircle, Ban, CheckCircle2, XCircle } from 'lucide-react';
+import type { ActionResult } from '../hooks/useChequeLedger';
 import type { ChequeRecord } from '../types/cheque';
 import { formatDateIN, formatINR, getTimingStatus } from '../utils/cashflow';
 import { TimingPill } from './StatusPill';
 
 interface NeedsActionListProps {
   overdueCheques: ChequeRecord[];
+  overdueSummaryCount?: number;
+  overdueSummaryAmount?: number;
+  isComplete?: boolean;
+  totalActiveCount?: number;
+  loadedCount?: number;
+  isLoadingMore?: boolean;
+  onLoadMore?: () => Promise<ActionResult>;
   todayISO: string;
   onMarkCleared: (cheque: ChequeRecord) => void;
   onMarkBounced: (cheque: ChequeRecord) => void;
@@ -14,14 +22,23 @@ interface NeedsActionListProps {
 
 export function NeedsActionList({
   overdueCheques,
+  overdueSummaryCount,
+  overdueSummaryAmount,
+  isComplete = true,
+  totalActiveCount,
+  loadedCount,
+  isLoadingMore = false,
+  onLoadMore,
   todayISO,
   onMarkCleared,
   onMarkBounced,
   onMarkCancelled,
   onViewDetails,
 }: NeedsActionListProps) {
-  const totalOverdue = overdueCheques.reduce((sum, c) => sum + c.amount, 0);
-  const hasOverdue = overdueCheques.length > 0;
+  const displayCount = overdueSummaryCount ?? overdueCheques.length;
+  const displayTotal =
+    overdueSummaryAmount ?? overdueCheques.reduce((sum, c) => sum + c.amount, 0);
+  const hasOverdue = displayCount > 0;
 
   return (
     <section
@@ -64,15 +81,38 @@ export function NeedsActionList({
               : 'text-[#4B5563]'
           }`}
         >
-          {overdueCheques.length} {overdueCheques.length === 1 ? 'cheque' : 'cheques'} ·{' '}
-          {formatINR(totalOverdue)}
+          {displayCount} {displayCount === 1 ? 'cheque' : 'cheques'} ·{' '}
+          {formatINR(displayTotal)}
         </div>
       </div>
 
       {overdueCheques.length === 0 ? (
-        <div className="px-4 py-6 text-center text-sm text-[#4B5563] sm:px-5">
-          No overdue pending cheques. All past-due entries are reconciled.
-        </div>
+        !isComplete ? (
+          <div className="px-4 py-6 text-center text-sm text-[#4B5563] sm:px-5">
+            <p className="font-medium text-[#111827]">
+              {displayCount > 0
+                ? `${displayCount} overdue ${displayCount === 1 ? 'cheque is' : 'cheques are'} in older ledger pages.`
+                : `Showing latest ${loadedCount ?? 0} of ${totalActiveCount ?? 0} cheques.`}
+            </p>
+            <p className="mt-1 text-xs text-[#4B5563]">
+              Load remaining ledger rows before treating past-due entries as reconciled.
+            </p>
+            {onLoadMore && (
+              <button
+                type="button"
+                disabled={isLoadingMore}
+                onClick={() => void onLoadMore()}
+                className="mt-3 inline-flex h-9 items-center rounded-md border border-[#8492A6] bg-white px-3.5 text-xs font-medium text-[#264182] hover:bg-[#EEF2FA] disabled:opacity-50"
+              >
+                {isLoadingMore ? 'Loading remaining cheques…' : 'Load remaining cheques'}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="px-4 py-6 text-center text-sm text-[#4B5563] sm:px-5">
+            No overdue pending cheques. All past-due entries are reconciled.
+          </div>
+        )
       ) : (
         <ul role="list" className="divide-y divide-[#DCE3EC]">
           {overdueCheques.map((cheque) => {

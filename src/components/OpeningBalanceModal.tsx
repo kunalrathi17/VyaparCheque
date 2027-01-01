@@ -1,59 +1,71 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Landmark, X } from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
+import { CheckCircle2, Landmark, X } from 'lucide-react';
+import { paiseToRupeesNumber, parseCurrencyToPaise } from '../../shared/ledgerRules.js';
 import type { ActionResult } from '../hooks/useChequeLedger';
-import { formatDateIN, formatINR } from '../utils/cashflow';
+import { formatDateIN, formatDateTimeIN, formatINR } from '../utils/cashflow';
+import { useDialogFocus } from './useDialogFocus';
 
 interface OpeningBalanceModalProps {
   currentBalance: number;
+  balanceConfirmedAt: string | null;
   todayISO: string;
   dueTodayAmount: number;
   dueTodayCount: number;
   overdueAmount: number;
   overdueCount: number;
   onSave: (balance: number) => Promise<ActionResult>;
+  onConfirmUnchanged: () => Promise<ActionResult>;
   onDismiss: () => void;
 }
 
 export function OpeningBalanceModal({
   currentBalance,
+  balanceConfirmedAt,
   todayISO,
   dueTodayAmount,
   dueTodayCount,
   overdueAmount,
   overdueCount,
   onSave,
+  onConfirmUnchanged,
   onDismiss,
 }: OpeningBalanceModalProps) {
   const [draftBalance, setDraftBalance] = useState(() => String(currentBalance));
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSubmitting) {
-        onDismiss();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSubmitting, onDismiss]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useDialogFocus({
+    open: true,
+    onClose: onDismiss,
+    canClose: !isSubmitting,
+    initialFocusRef: inputRef,
+  });
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const cleaned = draftBalance.replace(/,/g, '').trim();
-    const numeric = Number(cleaned);
-
-    if (cleaned === '' || !Number.isFinite(numeric) || numeric < 0) {
-      setError('Enter a valid non-negative balance (₹0 or above).');
+    const paise = parseCurrencyToPaise(draftBalance, { allowZero: true });
+    if (paise === null) {
+      setError('Enter a valid non-negative balance up to ₹99,999,999,999.99.');
       return;
     }
 
     setError(null);
     setIsSubmitting(true);
-    const result = await onSave(numeric);
+    const result = await onSave(paiseToRupeesNumber(paise));
     setIsSubmitting(false);
     if (!result.ok) {
       setError(result.error || 'Could not update opening balance.');
+    }
+  };
+
+  const handleConfirmUnchanged = async () => {
+    setError(null);
+    setIsSubmitting(true);
+    const result = await onConfirmUnchanged();
+    setIsSubmitting(false);
+    if (!result.ok) {
+      setError(result.error || 'Could not confirm opening balance.');
     }
   };
 
@@ -71,12 +83,14 @@ export function OpeningBalanceModal({
       />
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="opening-balance-title"
-        className="relative z-10 max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border border-[#E5E7EB] bg-white pb-[env(safe-area-inset-bottom)] shadow-lg sm:max-w-md sm:rounded-lg"
+        tabIndex={-1}
+        className="relative z-10 max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border border-[#CFD8E3] bg-white pb-[env(safe-area-inset-bottom)] shadow-lg outline-none sm:max-w-md sm:rounded-lg"
       >
-        <div className="flex items-start justify-between border-b border-[#E5E7EB] px-4 py-4 sm:px-5">
+        <div className="flex items-start justify-between border-b border-[#DCE3EC] px-4 py-4 sm:px-5">
           <div className="flex min-w-0 items-start gap-2.5">
             <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-[#EEF2FA] text-[#264182] ring-1 ring-inset ring-[#C7D2FE]">
               <Landmark className="size-4" />
@@ -98,10 +112,6 @@ export function OpeningBalanceModal({
             aria-label="Close modal"
             className="relative shrink-0 rounded-md p-2 text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] disabled:opacity-50 sm:p-1.5"
           >
-            <span
-              className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
-              aria-hidden="true"
-            />
             <X className="size-4.5" />
           </button>
         </div>
@@ -114,11 +124,15 @@ export function OpeningBalanceModal({
                 {formatINR(currentBalance)}
               </span>
             </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>Last confirmed</span>
+              <span className="font-medium text-[#111827]">
+                {formatDateTimeIN(balanceConfirmedAt)}
+              </span>
+            </div>
             {totalChequesDue > 0 && (
               <div className="flex items-center justify-between gap-2">
-                <span>
-                  Cheques due today + overdue ({totalChequesDue})
-                </span>
+                <span>Cheques due today + overdue ({totalChequesDue})</span>
                 <span className="font-semibold text-[#111827]">
                   {formatINR(totalOutflowDue)}
                 </span>
@@ -134,6 +148,7 @@ export function OpeningBalanceModal({
               Opening Bank Balance (₹)
             </label>
             <input
+              ref={inputRef}
               id="daily-opening-balance-input"
               name="openingBalance"
               type="number"
@@ -141,7 +156,6 @@ export function OpeningBalanceModal({
               step="0.01"
               inputMode="decimal"
               required
-              autoFocus
               value={draftBalance}
               onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => {
@@ -149,10 +163,10 @@ export function OpeningBalanceModal({
                 if (error) setError(null);
               }}
               placeholder="0"
-              className="mt-1.5 h-11 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-base font-medium text-[#111827] tabular-nums placeholder:text-[#6B7280] focus:border-[#264182] focus:outline-none sm:h-10"
+              className="mt-1.5 h-11 w-full rounded-md border border-[#8492A6] bg-white px-3 text-base font-medium text-[#111827] tabular-nums placeholder:text-[#64748B] focus:border-[#264182] focus:outline-none sm:h-10"
             />
             <p className="mt-1.5 text-xs text-[#4B5563]">
-              Update your available bank balance for today. You can edit it anytime from Bank Balance Coverage.
+              Update or confirm your opening balance for today. Each update records a confirmation timestamp.
             </p>
           </div>
 
@@ -162,21 +176,32 @@ export function OpeningBalanceModal({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 border-t border-[#E5E7EB] pt-4">
+          <div className="flex flex-col gap-2 pt-1">
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void handleConfirmUnchanged()}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md border border-[#8492A6] bg-[#F8FAFC] px-3 text-sm font-medium text-[#111827] hover:bg-[#EEF2FA] disabled:opacity-50 sm:h-9"
+              >
+                <CheckCircle2 className="size-4 text-emerald-700" />
+                <span>Confirm {formatINR(currentBalance)}</span>
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="h-10 flex-1 rounded-md bg-[#264182] px-4 text-sm font-medium text-white hover:bg-[#1E3469] disabled:opacity-50 sm:h-9"
+              >
+                {isSubmitting ? 'Saving…' : 'Save New Balance'}
+              </button>
+            </div>
             <button
               type="button"
               disabled={isSubmitting}
               onClick={onDismiss}
-              className="h-11 flex-1 rounded-md border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#111827] disabled:opacity-50 sm:h-9 sm:flex-none"
+              className="h-9 w-full rounded-md text-xs font-medium text-[#4B5563] hover:text-[#111827] disabled:opacity-50"
             >
-              Keep Current
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="h-11 flex-1 rounded-md bg-[#264182] px-4 text-sm font-medium text-white hover:bg-[#1E3469] disabled:opacity-50 sm:h-9 sm:flex-none"
-            >
-              {isSubmitting ? 'Saving…' : 'Save Opening Balance'}
+              Skip for today
             </button>
           </div>
         </form>
