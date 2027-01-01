@@ -7,7 +7,9 @@ import {
 export async function GET(request: Request) {
   try {
     const ctx = createApiContext(request);
-    const { data, error } = await ctx.supabase.auth.getUser();
+    const { data, error } = ctx.bearerToken
+      ? await ctx.supabase.auth.getUser(ctx.bearerToken)
+      : await ctx.supabase.auth.getUser();
 
     if (error || !data.user) {
       if (ctx.getCookie(RECOVERY_COOKIE_NAME)) {
@@ -16,7 +18,7 @@ export async function GET(request: Request) {
       return ctx.json({ user: null, passwordRecovery: false });
     }
 
-    const passwordRecovery = ctx.getCookie(RECOVERY_COOKIE_NAME) === '1';
+    const passwordRecovery = !ctx.bearerToken && ctx.getCookie(RECOVERY_COOKIE_NAME) === '1';
     return ctx.json({
       user: toAuthUserDto(data.user),
       passwordRecovery,

@@ -12,6 +12,8 @@ dist
 dist-ssr
 .tmp-test-build
 .tmp-esm-check
+.r
+.a
 *.local
 .env
 .env.*

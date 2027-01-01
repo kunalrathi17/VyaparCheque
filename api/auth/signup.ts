@@ -4,9 +4,11 @@ import {
   formatAuthError,
   getRequestOrigin,
   isDisposableEmail,
+  isMobileTokenRequest,
   isValidEmailFormat,
   parseJsonBody,
   toAuthUserDto,
+  toMobileSessionDto,
 } from '../../server/supabaseServer.js';
 
 interface SignUpBody {
@@ -80,10 +82,14 @@ export async function POST(request: Request) {
     }
 
     ctx.clearCookie(RECOVERY_COOKIE_NAME);
-    return ctx.json({
+    const payload: Record<string, unknown> = {
       user: toAuthUserDto(data.user),
       needsEmailConfirmation: false,
-    });
+    };
+    if (isMobileTokenRequest(request)) {
+      payload.session = toMobileSessionDto(data.session);
+    }
+    return ctx.json(payload);
   } catch (err) {
     console.error('Sign-up failed:', err);
     return Response.json(

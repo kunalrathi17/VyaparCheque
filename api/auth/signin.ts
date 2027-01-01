@@ -2,9 +2,11 @@ import {
   RECOVERY_COOKIE_NAME,
   createApiContext,
   formatAuthError,
+  isMobileTokenRequest,
   isValidEmailFormat,
   parseJsonBody,
   toAuthUserDto,
+  toMobileSessionDto,
 } from '../../server/supabaseServer.js';
 
 interface SignInBody {
@@ -32,7 +34,7 @@ export async function POST(request: Request) {
       password,
     });
 
-    if (error || !data.user) {
+    if (error || !data.user || !data.session) {
       return ctx.json(
         { error: formatAuthError(error, 'Could not sign in.') },
         error?.status && error.status >= 400 && error.status < 500 ? error.status : 400
@@ -40,7 +42,13 @@ export async function POST(request: Request) {
     }
 
     ctx.clearCookie(RECOVERY_COOKIE_NAME);
-    return ctx.json({ user: toAuthUserDto(data.user) });
+    const payload: Record<string, unknown> = {
+      user: toAuthUserDto(data.user),
+    };
+    if (isMobileTokenRequest(request)) {
+      payload.session = toMobileSessionDto(data.session);
+    }
+    return ctx.json(payload);
   } catch (err) {
     console.error('Sign-in failed:', err);
     return Response.json(

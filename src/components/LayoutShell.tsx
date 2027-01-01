@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { AppView } from '../types/cheque';
 import { formatDateIN } from '../utils/cashflow';
+import { AndroidAppDownloadCard } from './AndroidAppDownloadCard';
 import { useDialogFocus } from './useDialogFocus';
 
 interface LayoutShellProps {
@@ -224,7 +225,8 @@ export function LayoutShell({
             })}
           </nav>
 
-          <div className="border-t border-[#E5E7EB] pt-4">
+          <div className="space-y-2.5 border-t border-[#E5E7EB] pt-4">
+            <AndroidAppDownloadCard variant="sidebar" />
             <button
               type="button"
               onClick={onOpenProfileModal}
@@ -331,6 +333,7 @@ export function LayoutShell({
               </div>
 
               <div className="mt-4 space-y-2.5 border-t border-[#E5E7EB] pt-3">
+                <AndroidAppDownloadCard variant="drawer" />
                 <button
                   type="button"
                   onClick={() => {

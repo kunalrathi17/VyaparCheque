@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { SignUpInput, SignUpResult } from '../hooks/useAuth';
+import { AndroidAppDownloadCard } from './AndroidAppDownloadCard';
 
 type AuthMode = 'login' | 'signup' | 'forgot' | 'recovery';
 
@@ -659,6 +660,8 @@ export function AuthPage({
           <ShieldCheck className="size-3.5 shrink-0 text-[#264182]" />
           <span>Each account has its own private cheques and bank balance.</span>
         </p>
+
+        <AndroidAppDownloadCard variant="auth" />
       </div>
     </main>
   );

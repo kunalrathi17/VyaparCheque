@@ -4,7 +4,7 @@ import {
   serializeCookieHeader,
   type CookieOptions,
 } from '@supabase/ssr';
-import type { AuthError, User } from '@supabase/supabase-js';
+import type { AuthError, Session, User } from '@supabase/supabase-js';
 import type { Database } from './databaseTypes.js';
 import {
   CHEQUE_STATUSES,
@@ -19,6 +19,8 @@ import {
 export { MAX_CURRENCY_AMOUNT, isValidIsoDate, isValidUuid };
 
 export const RECOVERY_COOKIE_NAME = 'vc_recovery';
+export const MOBILE_REDIRECT_COOKIE_NAME = 'vc_mobile_redirect';
+export const DEFAULT_MOBILE_REDIRECT_URI = 'vyaparcheque://auth/callback';
 
 export type ChequeStatusDto = ChequeStatus;
 
@@ -187,11 +189,50 @@ export type ServerSupabaseClient = ReturnType<typeof createServerClient<Database
 export interface ApiContext {
   request: Request;
   supabase: ServerSupabaseClient;
+  bearerToken: string | null;
   getCookie: (name: string) => string | undefined;
   setCookie: (name: string, value: string, options?: CookieOptions) => void;
   clearCookie: (name: string) => void;
   json: (data: unknown, status?: number) => Response;
   redirect: (location: string, status?: number) => Response;
+}
+
+export function isMobileTokenRequest(request: Request): boolean {
+  if (request.headers.get('x-client-platform')?.trim().toLowerCase() === 'mobile') {
+    return true;
+  }
+  const url = new URL(request.url);
+  return url.searchParams.get('mode') === 'token' || url.searchParams.get('platform') === 'mobile';
+}
+
+export function toMobileSessionDto(session: Session) {
+  return {
+    accessToken: session.access_token,
+    refreshToken: session.refresh_token,
+    expiresAt: session.expires_at ?? null,
+  };
+}
+
+export function isAllowedMobileRedirectUri(rawUri: string): boolean {
+  try {
+    const parsed = new URL(rawUri);
+    if (parsed.protocol === 'vyaparcheque:') {
+      return parsed.hostname === 'auth' || parsed.pathname.startsWith('/auth') || parsed.hostname === '';
+    }
+    if (parsed.protocol === 'exp:' || parsed.protocol === 'exps:') {
+      const host = parsed.hostname.toLowerCase();
+      return (
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
+        /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+        /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host)
+      );
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 export function getTodayISO(): string {
@@ -244,26 +285,46 @@ export function createApiContext(request: Request): ApiContext {
 
   const parsedIncoming = parseCookieHeader(request.headers.get('cookie') ?? '');
   const pendingCookies = new Map<string, PendingCookie>();
+  const authHeader = request.headers.get('authorization')?.trim() ?? '';
+  const bearerMatch = /^Bearer\s+([^\s]+)$/i.exec(authHeader);
+  const bearerToken =
+    bearerMatch && bearerMatch[1].length <= 8192 ? bearerMatch[1] : null;
 
-  const supabase = createServerClient<Database>(supabaseUrl, supabasePublishableKey, {
-    cookies: {
-      getAll() {
-        return parsedIncoming.map((entry) => ({
-          name: entry.name,
-          value: entry.value ?? '',
-        }));
-      },
-      setAll(cookiesToSet) {
-        for (const item of cookiesToSet) {
-          pendingCookies.set(item.name, {
-            name: item.name,
-            value: item.value,
-            options: normalizeCookieOptions(request, item.options),
-          });
-        }
-      },
-    },
-  });
+  const supabase: ServerSupabaseClient = bearerToken
+    ? createServerClient<Database>(supabaseUrl, supabasePublishableKey, {
+        global: {
+          headers: {
+            Authorization: `Bearer ${bearerToken}`,
+          },
+        },
+        cookies: {
+          getAll() {
+            return [];
+          },
+          setAll() {
+            // Bearer requests do not set browser cookies
+          },
+        },
+      })
+    : createServerClient<Database>(supabaseUrl, supabasePublishableKey, {
+        cookies: {
+          getAll() {
+            return parsedIncoming.map((entry) => ({
+              name: entry.name,
+              value: entry.value ?? '',
+            }));
+          },
+          setAll(cookiesToSet) {
+            for (const item of cookiesToSet) {
+              pendingCookies.set(item.name, {
+                name: item.name,
+                value: item.value,
+                options: normalizeCookieOptions(request, item.options),
+              });
+            }
+          },
+        },
+      });
 
   const appendCookies = (headers: Headers) => {
     for (const cookie of pendingCookies.values()) {
@@ -294,6 +355,7 @@ export function createApiContext(request: Request): ApiContext {
   return {
     request,
     supabase,
+    bearerToken,
     getCookie,
     setCookie,
     clearCookie,
@@ -371,7 +433,9 @@ export async function requireAuthenticatedUser(ctx: ApiContext): Promise<
   | { user: User; errorResponse: null }
   | { user: null; errorResponse: Response }
 > {
-  const { data, error } = await ctx.supabase.auth.getUser();
+  const { data, error } = ctx.bearerToken
+    ? await ctx.supabase.auth.getUser(ctx.bearerToken)
+    : await ctx.supabase.auth.getUser();
   if (error || !data.user) {
     return {
       user: null,
