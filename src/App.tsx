@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FileSpreadsheet, X } from 'lucide-react';
+import { AccountProfileModal } from './components/AccountProfileModal';
 import { AuthPage } from './components/AuthPage';
 import { BounceModal } from './components/BounceModal';
 import { CashflowOverview } from './components/CashflowOverview';
@@ -52,6 +53,7 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
     shouldPromptOpeningBalance,
     toast,
     dismissToast,
+    loadChequePhoto,
     saveCheque,
     markChequeCleared,
     markChequeBounced,
@@ -60,6 +62,7 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
     deleteCheque,
     updateBankBalance,
     dismissOpeningBalancePrompt,
+    updateProfile,
   } = useChequeLedger(user.id);
 
   const todayISO = getTodayISO();
@@ -76,6 +79,7 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
   const [bounceTarget, setBounceTarget] = useState<ChequeRecord | null>(null);
   const [detailTarget, setDetailTarget] = useState<ChequeRecord | null>(null);
   const [photoTarget, setPhotoTarget] = useState<ChequeRecord | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const pendingCount = useMemo(
     () => cheques.filter((c) => c.status === 'pending').length,
@@ -135,6 +139,7 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
       activeView={activeView}
       onChangeView={handleSelectView}
       onOpenNewCheque={() => openNewChequeDrawer()}
+      onOpenProfileModal={() => setProfileModalOpen(true)}
       onSignOut={onSignOut}
       accountName={accountName}
       accountEmail={user.email}
@@ -210,6 +215,7 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
       {/* Fast Entry / Edit / Duplicate / Re-issue Slide-Over */}
       {drawerState && (
         <ChequeFormDrawer
+          key={`${drawerState.mode}-${drawerState.cheque?.id ?? 'new'}-${drawerState.defaultDate ?? ''}-${drawerState.defaultPayee ?? ''}`}
           mode={drawerState.mode}
           initialCheque={drawerState.cheque}
           defaultChequeDate={drawerState.defaultDate}
@@ -217,6 +223,7 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
           todayISO={todayISO}
           existingCheques={cheques}
           knownParties={knownParties}
+          onLoadPhoto={loadChequePhoto}
           onSave={saveCheque}
           onClose={() => setDrawerState(null)}
         />
@@ -235,8 +242,10 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
       {/* Cheque Full Details Modal */}
       {detailTarget && (
         <ChequeDetailModal
+          key={detailTarget.id}
           cheque={detailTarget}
           todayISO={todayISO}
+          onLoadPhoto={loadChequePhoto}
           onMarkCleared={(chq) => void markChequeCleared(chq)}
           onMarkBounced={(chq) => setBounceTarget(chq)}
           onMarkCancelled={(chq) => void markChequeCancelled(chq)}
@@ -250,8 +259,23 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
       {/* Cheque Leaf Photo Preview */}
       {photoTarget && (
         <PhotoPreviewModal
+          key={photoTarget.id}
           cheque={photoTarget}
+          onLoadPhoto={loadChequePhoto}
           onClose={() => setPhotoTarget(null)}
+        />
+      )}
+
+      {/* Account & Business Profile Editor */}
+      {profileModalOpen && (
+        <AccountProfileModal
+          profile={{
+            fullName: profile?.fullName ?? user.fullName,
+            businessName: profile?.businessName ?? user.businessName,
+          }}
+          email={user.email}
+          onSave={updateProfile}
+          onClose={() => setProfileModalOpen(false)}
         />
       )}
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Image as ImageIcon, Pencil, Plus, Search, X } from 'lucide-react';
 import type { ChequeRecord, PartySummary } from '../types/cheque';
 import { computePartyLedgers, formatDateIN, formatINR } from '../utils/cashflow';
@@ -56,6 +56,17 @@ export function PartyLedger({
     if (!activePartyKey) return null;
     return parties.find((p) => p.partyKey === activePartyKey) ?? null;
   }, [activePartyKey, parties]);
+
+  useEffect(() => {
+    if (!activeParty) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActivePartyKey(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeParty]);
 
   return (
     <div className="flex flex-col gap-3.5 sm:gap-5">
@@ -384,7 +395,7 @@ export function PartyLedger({
                             {formatINR(cheque.amount)}
                           </span>
                           <div className="flex items-center gap-1.5">
-                            {cheque.photoDataUrl && (
+                            {(cheque.hasPhoto || cheque.photoDataUrl) && (
                               <button
                                 type="button"
                                 onClick={() => onViewPhoto(cheque)}

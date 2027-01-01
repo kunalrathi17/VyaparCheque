@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { ActionResult } from '../hooks/useChequeLedger';
 import type { AppView, ChequeFilterState, ChequeRecord } from '../types/cheque';
 import {
   computeBankCoverage,
@@ -13,7 +14,7 @@ interface CashflowOverviewProps {
   bankBalance: number;
   cheques: ChequeRecord[];
   todayISO: string;
-  onUpdateBalance: (balance: number) => Promise<boolean>;
+  onUpdateBalance: (balance: number) => Promise<ActionResult>;
   onMarkCleared: (cheque: ChequeRecord) => void;
   onMarkBounced: (cheque: ChequeRecord) => void;
   onMarkCancelled: (cheque: ChequeRecord) => void;

@@ -7,7 +7,7 @@ const MAX_RAW_FILE_BYTES = 15 * 1024 * 1024; // 15 MB raw upload cap
 const TARGET_MAX_WIDTH = 1100;
 const TARGET_MAX_HEIGHT = 700;
 const JPEG_QUALITY = 0.72;
-const MAX_STORED_DATA_URL_LENGTH = 380_000; // ~380 KB max per leaf photo for localStorage safety
+const MAX_STORED_DATA_URL_LENGTH = 380_000; // ~380 KB max per leaf photo for fast upload and storage
 
 export async function compressChequePhoto(file: File): Promise<CompressedPhotoResult> {
   if (!file.type.startsWith('image/')) {
@@ -44,7 +44,7 @@ export async function compressChequePhoto(file: File): Promise<CompressedPhotoRe
     }
 
     if (dataUrl.length > MAX_STORED_DATA_URL_LENGTH) {
-      throw new Error('Compressed cheque image still exceeds local storage safety limit (380 KB).');
+      throw new Error('Compressed cheque image still exceeds the 380 KB upload limit.');
     }
 
     return {

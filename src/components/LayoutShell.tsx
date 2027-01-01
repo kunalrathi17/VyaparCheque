@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Pencil,
   Plus,
   ScrollText,
   User,
@@ -20,6 +21,7 @@ interface LayoutShellProps {
   activeView: AppView;
   onChangeView: (view: AppView) => void;
   onOpenNewCheque: () => void;
+  onOpenProfileModal: () => void;
   onSignOut: () => Promise<void>;
   accountName: string;
   accountEmail: string;
@@ -41,6 +43,7 @@ export function LayoutShell({
   activeView,
   onChangeView,
   onOpenNewCheque,
+  onOpenProfileModal,
   onSignOut,
   accountName,
   accountEmail,
@@ -213,27 +216,35 @@ export function LayoutShell({
           </nav>
 
           <div className="border-t border-[#E5E7EB] pt-4">
-            <div className="rounded-md bg-[#F8FAFC] p-3 ring-1 ring-inset ring-[#DCE3EC]">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-[#EEF2FA] text-[#264182] ring-1 ring-inset ring-[#C7D2FE]">
-                  <User className="size-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-[#111827]">
-                    {accountName}
-                  </div>
-                  {accountEmail && (
-                    <div className="truncate text-[11px] text-[#4B5563]" title={accountEmail}>
-                      {accountEmail}
+            <button
+              type="button"
+              onClick={onOpenProfileModal}
+              title="Edit business & account profile"
+              className="group w-full rounded-md bg-[#F8FAFC] p-3 text-left ring-1 ring-inset ring-[#DCE3EC] transition-colors hover:bg-[#EEF2FA]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-[#EEF2FA] text-[#264182] ring-1 ring-inset ring-[#C7D2FE]">
+                    <User className="size-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-semibold text-[#111827] group-hover:text-[#264182]">
+                      {accountName}
                     </div>
-                  )}
+                    {accountEmail && (
+                      <div className="truncate text-[11px] text-[#4B5563]" title={accountEmail}>
+                        {accountEmail}
+                      </div>
+                    )}
+                  </div>
                 </div>
+                <Pencil className="size-3.5 shrink-0 text-[#4B5563] opacity-60 group-hover:text-[#264182] group-hover:opacity-100" />
               </div>
               <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-emerald-800">
                 <Cloud className="size-3 shrink-0" />
                 <span>Synced to your account</span>
               </div>
-            </div>
+            </button>
           </div>
         </aside>
 
@@ -309,21 +320,31 @@ export function LayoutShell({
               </div>
 
               <div className="mt-4 space-y-2.5 border-t border-[#E5E7EB] pt-3">
-                <div className="flex items-center gap-2.5 rounded-md bg-[#F8FAFC] px-3 py-2 ring-1 ring-inset ring-[#DCE3EC]">
-                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-[#EEF2FA] text-[#264182] ring-1 ring-inset ring-[#C7D2FE]">
-                    <User className="size-3.5" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold text-[#111827]">
-                      {accountName}
-                    </div>
-                    {accountEmail && (
-                      <div className="truncate text-[11px] text-[#4B5563]">
-                        {accountEmail}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileDrawerOpen(false);
+                    onOpenProfileModal();
+                  }}
+                  className="flex w-full items-center justify-between gap-2.5 rounded-md bg-[#F8FAFC] px-3 py-2 text-left ring-1 ring-inset ring-[#DCE3EC] hover:bg-[#EEF2FA]/60"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-[#EEF2FA] text-[#264182] ring-1 ring-inset ring-[#C7D2FE]">
+                      <User className="size-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold text-[#111827]">
+                        {accountName}
                       </div>
-                    )}
+                      {accountEmail && (
+                        <div className="truncate text-[11px] text-[#4B5563]">
+                          {accountEmail}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
+                  <Pencil className="size-3.5 shrink-0 text-[#4B5563]" />
+                </button>
 
                 <button
                   type="button"

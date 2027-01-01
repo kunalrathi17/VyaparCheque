@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AlertTriangle, Camera, Trash2, X } from 'lucide-react';
+import type { SaveChequeResult } from '../hooks/useChequeLedger';
+import type { ChequePhotoResult } from '../services/chequeStore';
 import type { ChequeInput, ChequeRecord, ChequeStatus } from '../types/cheque';
 import { formatINR, getTimingStatus } from '../utils/cashflow';
 import { compressChequePhoto } from '../utils/imageCompression';
@@ -15,7 +17,8 @@ interface ChequeFormDrawerProps {
   todayISO: string;
   existingCheques: ChequeRecord[];
   knownParties: string[];
-  onSave: (input: ChequeInput, existingId?: string) => Promise<ChequeRecord | null>;
+  onLoadPhoto: (chequeId: string) => Promise<ChequePhotoResult>;
+  onSave: (input: ChequeInput, existingId?: string) => Promise<SaveChequeResult>;
   onClose: () => void;
 }
 
@@ -37,6 +40,7 @@ export function ChequeFormDrawer({
   todayISO,
   existingCheques,
   knownParties,
+  onLoadPhoto,
   onSave,
   onClose,
 }: ChequeFormDrawerProps) {
@@ -82,6 +86,10 @@ export function ChequeFormDrawer({
   const [photoName, setPhotoName] = useState<string | undefined>(
     mode === 'edit' ? initialCheque?.photoName : undefined
   );
+  const [photoTouched, setPhotoTouched] = useState(false);
+  const [loadingExistingPhoto, setLoadingExistingPhoto] = useState(
+    Boolean(mode === 'edit' && initialCheque?.hasPhoto && !initialCheque.photoDataUrl)
+  );
 
   const [photoBusy, setPhotoBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -89,11 +97,47 @@ export function ChequeFormDrawer({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !isSubmitting) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [isSubmitting, onClose]);
+
+  useEffect(() => {
+    if (
+      mode !== 'edit' ||
+      !initialCheque?.id ||
+      !initialCheque.hasPhoto ||
+      initialCheque.photoDataUrl ||
+      photoTouched
+    ) {
+      return;
+    }
+
+    let active = true;
+    onLoadPhoto(initialCheque.id)
+      .then((res) => {
+        if (!active || photoTouched) return;
+        setPhotoDataUrl(res.photoDataUrl ?? undefined);
+        setPhotoName(res.photoName ?? initialCheque.photoName);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoadingExistingPhoto(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    initialCheque?.hasPhoto,
+    initialCheque?.id,
+    initialCheque?.photoDataUrl,
+    initialCheque?.photoName,
+    mode,
+    onLoadPhoto,
+    photoTouched,
+  ]);
 
   const parsedAmount = Number(amountInput);
   const isAmountValid = amountInput.trim() !== '' && Number.isFinite(parsedAmount) && parsedAmount > 0;
@@ -147,6 +191,7 @@ export function ChequeFormDrawer({
       const result = await compressChequePhoto(file);
       setPhotoDataUrl(result.dataUrl);
       setPhotoName(file.name);
+      setPhotoTouched(true);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to attach photo.');
     } finally {
@@ -180,8 +225,11 @@ export function ChequeFormDrawer({
       return;
     }
 
+    const preserveExistingPhoto =
+      mode === 'edit' && Boolean(initialCheque?.hasPhoto) && !photoTouched;
+
     setIsSubmitting(true);
-    const saved = await onSave(
+    const result = await onSave(
       {
         chequeNumber: cleanChequeNo,
         payeeName: payeeName.trim(),
@@ -190,8 +238,9 @@ export function ChequeFormDrawer({
         chequeDate,
         status,
         notes: notes.trim(),
-        photoDataUrl,
-        photoName,
+        photoDataUrl: preserveExistingPhoto ? undefined : photoDataUrl,
+        photoName: preserveExistingPhoto ? undefined : photoName,
+        preserveExistingPhoto,
         clearedDate: status === 'cleared' ? clearedDate : undefined,
         bounceDate: status === 'bounced' ? bounceDate : undefined,
         bounceReason: status === 'bounced' ? bounceReason.trim() : undefined,
@@ -200,8 +249,10 @@ export function ChequeFormDrawer({
     );
     setIsSubmitting(false);
 
-    if (saved) {
+    if (result.cheque) {
       onClose();
+    } else if (result.error) {
+      setFormError(result.error);
     }
   };
 
@@ -231,7 +282,7 @@ export function ChequeFormDrawer({
               {titleByMode[mode]}
             </h2>
             <p className="mt-0.5 text-xs text-[#4B5563]">
-              Fast ledger entry · saved locally in your browser
+              Fast ledger entry · synced to your account
             </p>
           </div>
           <button
@@ -530,7 +581,7 @@ export function ChequeFormDrawer({
                 <label className="block text-sm font-medium text-[#111827]">
                   Cheque Leaf Photo (Optional)
                 </label>
-                <span className="text-xs text-[#4B5563]">Auto-compressed for local storage</span>
+                <span className="text-xs text-[#4B5563]">Auto-compressed for fast upload</span>
               </div>
 
               <input
@@ -567,6 +618,7 @@ export function ChequeFormDrawer({
                         onClick={() => {
                           setPhotoDataUrl(undefined);
                           setPhotoName(undefined);
+                          setPhotoTouched(true);
                         }}
                         className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-800 hover:bg-rose-100"
                       >
@@ -575,6 +627,10 @@ export function ChequeFormDrawer({
                       </button>
                     </div>
                   </div>
+                </div>
+              ) : loadingExistingPhoto ? (
+                <div className="mt-1.5 rounded-md border border-[#E5E7EB] bg-[#F8F9FA] px-4 py-4 text-center text-xs text-[#4B5563]">
+                  Loading attached cheque leaf photo…
                 </div>
               ) : (
                 <button

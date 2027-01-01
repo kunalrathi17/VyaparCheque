@@ -3,6 +3,7 @@ import {
   createApiContext,
   ensureUserProfile,
   fetchUserCheques,
+  isValidIsoDate,
   parseJsonBody,
   requireAuthenticatedUser,
 } from '../server/supabaseServer.js';
@@ -12,23 +13,12 @@ type ProfileUpdate = Database['public']['Tables']['profiles']['Update'];
 interface LedgerPatchBody {
   bankBalance?: unknown;
   balancePromptDate?: unknown;
+  fullName?: unknown;
+  businessName?: unknown;
 }
 
 function isValidBalance(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
-}
-
-function isValidIsoDate(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
-  const [y, m, d] = trimmed.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return (
-    dt.getUTCFullYear() === y &&
-    dt.getUTCMonth() === m - 1 &&
-    dt.getUTCDate() === d
-  );
 }
 
 export async function GET(request: Request) {
@@ -75,11 +65,27 @@ export async function PATCH(request: Request) {
       updatePayload.balance_prompt_date = body.balancePromptDate.trim();
     }
 
+    if (body?.fullName !== undefined) {
+      if (typeof body.fullName !== 'string') {
+        return ctx.json({ error: 'Full name must be text.' }, 400);
+      }
+      updatePayload.full_name = body.fullName.trim().slice(0, 120);
+    }
+
+    if (body?.businessName !== undefined) {
+      if (typeof body.businessName !== 'string') {
+        return ctx.json({ error: 'Business name must be text.' }, 400);
+      }
+      updatePayload.business_name = body.businessName.trim().slice(0, 160);
+    }
+
     if (
       updatePayload.bank_balance === undefined &&
-      updatePayload.balance_prompt_date === undefined
+      updatePayload.balance_prompt_date === undefined &&
+      updatePayload.full_name === undefined &&
+      updatePayload.business_name === undefined
     ) {
-      return ctx.json({ error: 'Bank balance or prompt date is required.' }, 400);
+      return ctx.json({ error: 'No profile or balance updates provided.' }, 400);
     }
 
     await ensureUserProfile(ctx, auth.user.id);
@@ -88,21 +94,25 @@ export async function PATCH(request: Request) {
       .from('profiles')
       .update(updatePayload)
       .eq('id', auth.user.id)
-      .select('bank_balance, balance_prompt_date')
+      .select('bank_balance, balance_prompt_date, full_name, business_name')
       .single();
 
     if (error) {
-      return ctx.json({ error: error.message || 'Could not update bank balance.' }, 400);
+      return ctx.json({ error: error.message || 'Could not update ledger profile.' }, 400);
     }
 
     return ctx.json({
       bankBalance: Number(data.bank_balance ?? 0),
       lastBalancePromptDate: data.balance_prompt_date ?? null,
+      profile: {
+        fullName: data.full_name ?? '',
+        businessName: data.business_name ?? '',
+      },
     });
   } catch (err) {
-    console.error('Bank balance update failed:', err);
+    console.error('Ledger update failed:', err);
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Could not update bank balance.' },
+      { error: err instanceof Error ? err.message : 'Could not update ledger profile.' },
       { status: 500 }
     );
   }

@@ -2,13 +2,20 @@ import type {
   ChequeInput,
   ChequeRecord,
   LedgerData,
+  UserAccountProfile,
 } from '../types/cheque';
+
+export interface ChequePhotoResult {
+  photoDataUrl: string | null;
+  photoName: string | null;
+}
 
 /**
  * Per-account persistence contract communicating strictly with same-origin /api routes.
  */
 export interface ChequeStoreAdapter {
   loadLedger(): Promise<LedgerData>;
+  getChequePhoto(id: string): Promise<ChequePhotoResult>;
   saveCheque(input: ChequeInput, existingId?: string): Promise<ChequeRecord>;
   updateChequesBulk(ids: string[], patch: Partial<ChequeRecord>): Promise<ChequeRecord[]>;
   deleteCheque(id: string): Promise<void>;
@@ -17,6 +24,7 @@ export interface ChequeStoreAdapter {
     balancePromptDate?: string
   ): Promise<{ bankBalance: number; lastBalancePromptDate: string | null }>;
   markBalancePromptSeen(balancePromptDate: string): Promise<string | null>;
+  updateProfile(profile: UserAccountProfile): Promise<UserAccountProfile>;
 }
 
 async function apiRequest<T>(url: string, init: RequestInit): Promise<T> {
@@ -42,6 +50,12 @@ export function createChequeStore(_userId: string): ChequeStoreAdapter {
   return {
     async loadLedger(): Promise<LedgerData> {
       return apiRequest<LedgerData>('/api/ledger', { method: 'GET' });
+    },
+
+    async getChequePhoto(id: string): Promise<ChequePhotoResult> {
+      return apiRequest<ChequePhotoResult>(`/api/cheques?id=${encodeURIComponent(id)}`, {
+        method: 'GET',
+      });
     },
 
     async saveCheque(input: ChequeInput, existingId?: string): Promise<ChequeRecord> {
@@ -91,6 +105,17 @@ export function createChequeStore(_userId: string): ChequeStoreAdapter {
         body: JSON.stringify({ balancePromptDate }),
       });
       return data.lastBalancePromptDate ?? balancePromptDate;
+    },
+
+    async updateProfile(profile: UserAccountProfile): Promise<UserAccountProfile> {
+      const data = await apiRequest<{ profile: UserAccountProfile }>('/api/ledger', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          fullName: profile.fullName,
+          businessName: profile.businessName,
+        }),
+      });
+      return data.profile;
     },
   };
 }

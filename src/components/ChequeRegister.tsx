@@ -61,6 +61,9 @@ export function ChequeRegister({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [sortBy, setSortBy] = useState<
+    'chequeNumber' | 'chequeDateAsc' | 'chequeDateDesc' | 'amountDesc'
+  >('chequeNumber');
   const headerCheckboxRef = useRef<HTMLInputElement>(null);
 
   const isPendingView = viewMode === 'pending';
@@ -74,13 +77,23 @@ export function ChequeRegister({
     return filterCheques(cheques, scopedFilters, todayISO)
       .slice()
       .sort((a, b) => {
+        if (sortBy === 'chequeDateAsc') {
+          const cmp = a.chequeDate.localeCompare(b.chequeDate);
+          if (cmp !== 0) return cmp;
+        } else if (sortBy === 'chequeDateDesc') {
+          const cmp = b.chequeDate.localeCompare(a.chequeDate);
+          if (cmp !== 0) return cmp;
+        } else if (sortBy === 'amountDesc') {
+          const diff = b.amount - a.amount;
+          if (diff !== 0) return diff;
+        }
         const numDiff = Number(a.chequeNumber) - Number(b.chequeNumber);
         if (Number.isFinite(numDiff) && numDiff !== 0) return numDiff;
         const cmp = a.chequeNumber.localeCompare(b.chequeNumber, undefined, { numeric: true });
         if (cmp !== 0) return cmp;
         return a.chequeDate.localeCompare(b.chequeDate);
       });
-  }, [cheques, filters, isPendingView, todayISO, viewMode]);
+  }, [cheques, filters, isPendingView, sortBy, todayISO, viewMode]);
 
   // Keep selectedIds pruned to visible filtered rows so bulk actions stay exact
   const visibleSelectedIds = useMemo(() => {
@@ -326,6 +339,23 @@ export function ChequeRegister({
                 </button>
               )}
             </div>
+
+            <div className="flex items-center gap-2">
+              <label htmlFor="mobile-register-sort" className="shrink-0 text-xs font-medium text-[#4B5563]">
+                Sort by
+              </label>
+              <select
+                id="mobile-register-sort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                className="h-10 flex-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-base text-[#111827] focus:border-[#264182] focus:outline-none"
+              >
+                <option value="chequeNumber">Cheque # (Asc)</option>
+                <option value="chequeDateAsc">Cheque Date (Earliest)</option>
+                <option value="chequeDateDesc">Cheque Date (Latest)</option>
+                <option value="amountDesc">Amount (High–Low)</option>
+              </select>
+            </div>
           </div>
         )}
 
@@ -388,10 +418,28 @@ export function ChequeRegister({
             )}
           </div>
 
-          <div className="text-xs text-[#4B5563] tabular-nums">
-            Showing <span className="font-semibold text-[#111827]">{filteredCheques.length}</span>{' '}
-            {filteredCheques.length === 1 ? 'cheque' : 'cheques'} ·{' '}
-            <span className="font-semibold text-[#111827]">{formatINR(filteredTotalAmount)}</span>
+          <div className="flex items-center gap-3 text-xs text-[#4B5563] tabular-nums">
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="desktop-register-sort" className="font-medium text-[#4B5563]">
+                Sort
+              </label>
+              <select
+                id="desktop-register-sort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                className="h-7 rounded-md border border-[#E5E7EB] bg-white px-2 text-xs text-[#111827] focus:border-[#264182] focus:outline-none"
+              >
+                <option value="chequeNumber">Cheque # (Asc)</option>
+                <option value="chequeDateAsc">Due Date (Earliest)</option>
+                <option value="chequeDateDesc">Due Date (Latest)</option>
+                <option value="amountDesc">Amount (High–Low)</option>
+              </select>
+            </div>
+            <span>
+              Showing <span className="font-semibold text-[#111827]">{filteredCheques.length}</span>{' '}
+              {filteredCheques.length === 1 ? 'cheque' : 'cheques'} ·{' '}
+              <span className="font-semibold text-[#111827]">{formatINR(filteredTotalAmount)}</span>
+            </span>
           </div>
         </div>
       </section>
@@ -572,7 +620,7 @@ export function ChequeRegister({
 
                       <td className="px-2 py-3 align-top font-medium text-[#111827] tabular-nums whitespace-nowrap">
                         <div>#{cheque.chequeNumber}</div>
-                        {cheque.photoDataUrl && (
+                        {(cheque.hasPhoto || cheque.photoDataUrl) && (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -672,7 +720,7 @@ export function ChequeRegister({
                                 </button>
                               </>
                             )}
-                            {cheque.photoDataUrl && (
+                            {(cheque.hasPhoto || cheque.photoDataUrl) && (
                               <button
                                 type="button"
                                 onClick={() => onViewPhoto(cheque)}
@@ -822,7 +870,7 @@ export function ChequeRegister({
                           </button>
                         </>
                       )}
-                      {cheque.photoDataUrl && (
+                      {(cheque.hasPhoto || cheque.photoDataUrl) && (
                         <button
                           type="button"
                           onClick={() => onViewPhoto(cheque)}

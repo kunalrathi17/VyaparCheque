@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Landmark, X } from 'lucide-react';
+import type { ActionResult } from '../hooks/useChequeLedger';
 import { formatDateIN, formatINR } from '../utils/cashflow';
 
 interface OpeningBalanceModalProps {
@@ -9,7 +10,7 @@ interface OpeningBalanceModalProps {
   dueTodayCount: number;
   overdueAmount: number;
   overdueCount: number;
-  onSave: (balance: number) => Promise<boolean>;
+  onSave: (balance: number) => Promise<ActionResult>;
   onDismiss: () => void;
 }
 
@@ -49,8 +50,11 @@ export function OpeningBalanceModal({
 
     setError(null);
     setIsSubmitting(true);
-    await onSave(numeric);
+    const result = await onSave(numeric);
     setIsSubmitting(false);
+    if (!result.ok) {
+      setError(result.error || 'Could not update opening balance.');
+    }
   };
 
   const totalOutflowDue = dueTodayAmount + overdueAmount;

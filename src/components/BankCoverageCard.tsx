@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Calendar, Check, Landmark, Pencil, X } from 'lucide-react';
+import type { ActionResult } from '../hooks/useChequeLedger';
 import type { BankCoverageSummary } from '../types/cheque';
 import {
   formatDateIN,
@@ -13,7 +14,7 @@ interface BankCoverageCardProps {
   todayISO: string;
   selectedDate: string;
   onSelectDate: (dateISO: string) => void;
-  onUpdateBalance: (balance: number) => Promise<boolean>;
+  onUpdateBalance: (balance: number) => Promise<ActionResult>;
 }
 
 function VariancePill({ variance }: { variance: number }) {
@@ -65,11 +66,13 @@ export function BankCoverageCard({
       return;
     }
     setIsSaving(true);
-    const ok = await onUpdateBalance(numeric);
+    const result = await onUpdateBalance(numeric);
     setIsSaving(false);
-    if (ok) {
+    if (result.ok) {
       setIsEditing(false);
       setEditError(null);
+    } else {
+      setEditError(result.error || 'Could not update bank balance.');
     }
   };
 

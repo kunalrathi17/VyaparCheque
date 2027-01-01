@@ -9,6 +9,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import type { ChequePhotoResult } from '../services/chequeStore';
 import type { ChequeRecord } from '../types/cheque';
 import { formatDateIN, formatINR, getTimingStatus } from '../utils/cashflow';
 import { StatusPill, TimingPill } from './StatusPill';
@@ -16,6 +17,7 @@ import { StatusPill, TimingPill } from './StatusPill';
 interface ChequeDetailModalProps {
   cheque: ChequeRecord;
   todayISO: string;
+  onLoadPhoto: (chequeId: string) => Promise<ChequePhotoResult>;
   onMarkCleared: (cheque: ChequeRecord) => void;
   onMarkBounced: (cheque: ChequeRecord) => void;
   onMarkCancelled: (cheque: ChequeRecord) => void;
@@ -28,6 +30,7 @@ interface ChequeDetailModalProps {
 export function ChequeDetailModal({
   cheque,
   todayISO,
+  onLoadPhoto,
   onMarkCleared,
   onMarkBounced,
   onMarkCancelled,
@@ -37,6 +40,11 @@ export function ChequeDetailModal({
   onClose,
 }: ChequeDetailModalProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [loadedPhotoUrl, setLoadedPhotoUrl] = useState<string | null>(null);
+  const [photoLoading, setPhotoLoading] = useState(
+    Boolean(cheque.hasPhoto && !cheque.photoDataUrl)
+  );
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -45,6 +53,31 @@ export function ChequeDetailModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
+
+  useEffect(() => {
+    if (cheque.photoDataUrl || !cheque.hasPhoto) return;
+
+    let active = true;
+    onLoadPhoto(cheque.id)
+      .then((res) => {
+        if (!active) return;
+        setLoadedPhotoUrl(res.photoDataUrl);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setPhotoError(err instanceof Error ? err.message : 'Could not load cheque photo.');
+      })
+      .finally(() => {
+        if (active) setPhotoLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [cheque.hasPhoto, cheque.id, cheque.photoDataUrl, onLoadPhoto]);
+
+  const photoUrl = cheque.photoDataUrl ?? loadedPhotoUrl;
+  const isPhotoLoading = photoLoading && !photoUrl && !photoError;
 
   const timing = getTimingStatus(cheque, todayISO);
 
@@ -172,26 +205,38 @@ export function ChequeDetailModal({
           </div>
 
           {/* Attached Cheque Leaf Photo */}
-          {cheque.photoDataUrl && (
+          {(cheque.hasPhoto || photoUrl) && (
             <div className="rounded-md border border-[#E5E7EB] bg-[#F8F9FA] p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#4B5563]">
                   {cheque.photoName || 'Cheque Leaf Photo'}
                 </span>
-                <a
-                  href={cheque.photoDataUrl}
-                  download={`cheque-${cheque.chequeNumber}.jpg`}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#264182] hover:underline"
-                >
-                  <Download className="size-3.5" />
-                  <span>Save image</span>
-                </a>
+                {photoUrl && (
+                  <a
+                    href={photoUrl}
+                    download={`cheque-${cheque.chequeNumber}.jpg`}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#264182] hover:underline"
+                  >
+                    <Download className="size-3.5" />
+                    <span>Save image</span>
+                  </a>
+                )}
               </div>
-              <img
-                src={cheque.photoDataUrl}
-                alt={`Scanned leaf for cheque #${cheque.chequeNumber}`}
-                className="mx-auto max-h-56 w-auto rounded border border-[#E5E7EB] bg-white object-contain"
-              />
+              {isPhotoLoading ? (
+                <div className="py-6 text-center text-xs text-[#4B5563]">
+                  Loading cheque photo…
+                </div>
+              ) : photoError ? (
+                <div className="rounded bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {photoError}
+                </div>
+              ) : photoUrl ? (
+                <img
+                  src={photoUrl}
+                  alt={`Scanned leaf for cheque #${cheque.chequeNumber}`}
+                  className="mx-auto max-h-56 w-auto rounded border border-[#E5E7EB] bg-white object-contain"
+                />
+              ) : null}
             </div>
           )}
         </div>

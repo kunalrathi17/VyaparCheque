@@ -11,6 +11,7 @@ export interface ChequeRecord {
   chequeDate: string; // YYYY-MM-DD (printed date / due date)
   status: ChequeStatus;
   notes: string;
+  hasPhoto?: boolean;
   photoDataUrl?: string;
   photoName?: string;
   clearedDate?: string; // YYYY-MM-DD
@@ -30,6 +31,7 @@ export interface ChequeInput {
   notes: string;
   photoDataUrl?: string;
   photoName?: string;
+  preserveExistingPhoto?: boolean;
   clearedDate?: string;
   bounceReason?: string;
   bounceDate?: string;

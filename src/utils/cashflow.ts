@@ -444,7 +444,7 @@ export function computeMonthlyReport(cheques: ChequeRecord[]): MonthlyReportRow[
 
 function sanitizeCsvCell(value: string | number): string {
   const str = String(value);
-  const formulaSafe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+  const formulaSafe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
   if (/[",\n\r]/.test(formulaSafe)) {
     return `"${formulaSafe.replaceAll('"', '""')}"`;
   }

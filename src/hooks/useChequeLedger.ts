@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createChequeStore } from '../services/chequeStore';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createChequeStore, type ChequePhotoResult } from '../services/chequeStore';
 import type { ChequeInput, ChequeRecord, UserAccountProfile } from '../types/cheque';
 import { getTodayISO } from '../utils/cashflow';
 
@@ -7,6 +7,16 @@ export interface ToastNotice {
   id: number;
   kind: 'success' | 'error' | 'info';
   message: string;
+}
+
+export interface ActionResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface SaveChequeResult {
+  cheque: ChequeRecord | null;
+  error?: string;
 }
 
 const EMPTY_CHEQUES: ChequeRecord[] = [];
@@ -28,6 +38,26 @@ function writeLocalPromptDate(userId: string, dateISO: string): void {
   }
 }
 
+function mergeCachedPhotos(prev: ChequeRecord[], next: ChequeRecord[]): ChequeRecord[] {
+  const cachedById = new Map<string, string>();
+  for (const item of prev) {
+    if (item.photoDataUrl) {
+      cachedById.set(item.id, item.photoDataUrl);
+    }
+  }
+  return next.map((item) => {
+    const cachedPhoto = cachedById.get(item.id);
+    if (!cachedPhoto || !(item.hasPhoto ?? true)) {
+      return item;
+    }
+    return {
+      ...item,
+      photoDataUrl: cachedPhoto,
+      hasPhoto: true,
+    };
+  });
+}
+
 export function useChequeLedger(userId: string | null) {
   const [bankBalance, setBankBalance] = useState<number>(0);
   const [cheques, setCheques] = useState<ChequeRecord[]>([]);
@@ -36,6 +66,7 @@ export function useChequeLedger(userId: string | null) {
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [loadSucceededUserId, setLoadSucceededUserId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastNotice | null>(null);
+  const inFlightPhotoLoadsRef = useRef<Map<string, Promise<ChequePhotoResult>>>(new Map());
 
   const store = useMemo(() => (userId ? createChequeStore(userId) : null), [userId]);
   const isReadyForUser = Boolean(userId && loadedUserId === userId);
@@ -56,6 +87,10 @@ export function useChequeLedger(userId: string | null) {
     }, 4500);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    inFlightPhotoLoadsRef.current.clear();
+  }, [userId]);
 
   useEffect(() => {
     if (!store || !userId) return;
@@ -118,21 +153,78 @@ export function useChequeLedger(userId: string | null) {
     return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
   }, [activeCheques]);
 
+  const loadChequePhoto = useCallback(
+    async (chequeId: string): Promise<ChequePhotoResult> => {
+      if (!store) return { photoDataUrl: null, photoName: null };
+
+      const inflight = inFlightPhotoLoadsRef.current.get(chequeId);
+      if (inflight) return inflight;
+
+      const promise = store
+        .getChequePhoto(chequeId)
+        .then((res) => {
+          setCheques((prev) =>
+            prev.map((item) =>
+              item.id === chequeId
+                ? {
+                    ...item,
+                    hasPhoto: Boolean(res.photoDataUrl),
+                    photoDataUrl: res.photoDataUrl ?? undefined,
+                    photoName: res.photoName ?? item.photoName,
+                  }
+                : item
+            )
+          );
+          return res;
+        })
+        .finally(() => {
+          inFlightPhotoLoadsRef.current.delete(chequeId);
+        });
+
+      inFlightPhotoLoadsRef.current.set(chequeId, promise);
+      return promise;
+    },
+    [store]
+  );
+
   const saveCheque = useCallback(
-    async (input: ChequeInput, existingId?: string): Promise<ChequeRecord | null> => {
-      if (!store) return null;
+    async (input: ChequeInput, existingId?: string): Promise<SaveChequeResult> => {
+      if (!store) return { cheque: null, error: 'Account session is not ready.' };
       try {
         const saved = await store.saveCheque(input, existingId);
-        const latest = await store.loadLedger();
-        setBankBalance(latest.bankBalance);
-        setCheques(latest.cheques);
+        let hydrated: ChequeRecord = saved;
+
+        setCheques((prev) => {
+          if (existingId) {
+            return prev.map((item) => {
+              if (item.id !== existingId) return item;
+              const nextPhotoDataUrl = input.preserveExistingPhoto
+                ? item.photoDataUrl
+                : input.photoDataUrl;
+              hydrated = {
+                ...saved,
+                photoDataUrl: nextPhotoDataUrl,
+                hasPhoto: Boolean(saved.hasPhoto || nextPhotoDataUrl),
+              };
+              return hydrated;
+            });
+          }
+
+          hydrated = {
+            ...saved,
+            photoDataUrl: input.photoDataUrl,
+            hasPhoto: Boolean(saved.hasPhoto || input.photoDataUrl),
+          };
+          return [hydrated, ...prev];
+        });
+
         showToast(
           existingId ? `Cheque #${saved.chequeNumber} updated` : `Cheque #${saved.chequeNumber} recorded`
         );
-        return saved;
+        return { cheque: hydrated };
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Could not save cheque.', 'error');
-        return null;
+        const message = err instanceof Error ? err.message : 'Could not save cheque.';
+        return { cheque: null, error: message };
       }
     },
     [store, showToast]
@@ -142,14 +234,14 @@ export function useChequeLedger(userId: string | null) {
     async (cheque: ChequeRecord) => {
       if (!store) return;
       try {
-        const todayISO = getTodayISO();
+        const today = getTodayISO();
         const nextCheques = await store.updateChequesBulk([cheque.id], {
           status: 'cleared',
-          clearedDate: todayISO,
+          clearedDate: today,
           bounceReason: undefined,
           bounceDate: undefined,
         });
-        setCheques(nextCheques);
+        setCheques((prev) => mergeCachedPhotos(prev, nextCheques));
         showToast(`Cheque #${cheque.chequeNumber} marked cleared`);
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not update cheque.', 'error');
@@ -159,8 +251,12 @@ export function useChequeLedger(userId: string | null) {
   );
 
   const markChequeBounced = useCallback(
-    async (cheque: ChequeRecord, bounceReason: string, bounceDate: string) => {
-      if (!store) return;
+    async (
+      cheque: ChequeRecord,
+      bounceReason: string,
+      bounceDate: string
+    ): Promise<ActionResult> => {
+      if (!store) return { ok: false, error: 'Account session is not ready.' };
       try {
         const nextCheques = await store.updateChequesBulk([cheque.id], {
           status: 'bounced',
@@ -168,10 +264,14 @@ export function useChequeLedger(userId: string | null) {
           bounceDate,
           clearedDate: undefined,
         });
-        setCheques(nextCheques);
+        setCheques((prev) => mergeCachedPhotos(prev, nextCheques));
         showToast(`Cheque #${cheque.chequeNumber} marked bounced`, 'info');
+        return { ok: true };
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Could not update cheque.', 'error');
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Could not update cheque.',
+        };
       }
     },
     [store, showToast]
@@ -187,7 +287,7 @@ export function useChequeLedger(userId: string | null) {
           bounceReason: undefined,
           bounceDate: undefined,
         });
-        setCheques(nextCheques);
+        setCheques((prev) => mergeCachedPhotos(prev, nextCheques));
         showToast(`Cheque #${cheque.chequeNumber} cancelled`, 'info');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not cancel cheque.', 'error');
@@ -200,14 +300,14 @@ export function useChequeLedger(userId: string | null) {
     async (ids: string[]) => {
       if (!store || ids.length === 0) return;
       try {
-        const todayISO = getTodayISO();
+        const today = getTodayISO();
         const nextCheques = await store.updateChequesBulk(ids, {
           status: 'cleared',
-          clearedDate: todayISO,
+          clearedDate: today,
           bounceReason: undefined,
           bounceDate: undefined,
         });
-        setCheques(nextCheques);
+        setCheques((prev) => mergeCachedPhotos(prev, nextCheques));
         showToast(`${ids.length} ${ids.length === 1 ? 'cheque' : 'cheques'} marked cleared`);
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not update selected cheques.', 'error');
@@ -231,8 +331,10 @@ export function useChequeLedger(userId: string | null) {
   );
 
   const updateBankBalance = useCallback(
-    async (balance: number, promptDate?: string): Promise<boolean> => {
-      if (!store || !userId) return false;
+    async (balance: number, promptDate?: string): Promise<ActionResult> => {
+      if (!store || !userId) {
+        return { ok: false, error: 'Account session is not ready.' };
+      }
       try {
         const result = await store.updateBankBalance(balance, promptDate);
         setBankBalance(result.bankBalance);
@@ -242,10 +344,12 @@ export function useChequeLedger(userId: string | null) {
           setLastBalancePromptDate(syncedDate);
         }
         showToast(promptDate ? 'Opening balance updated' : 'Bank balance updated');
-        return true;
+        return { ok: true };
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Could not update balance.', 'error');
-        return false;
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Could not update balance.',
+        };
       }
     },
     [store, userId, showToast]
@@ -263,6 +367,26 @@ export function useChequeLedger(userId: string | null) {
     [store, userId]
   );
 
+  const updateProfile = useCallback(
+    async (nextProfile: UserAccountProfile): Promise<ActionResult> => {
+      if (!store) {
+        return { ok: false, error: 'Account session is not ready.' };
+      }
+      try {
+        const saved = await store.updateProfile(nextProfile);
+        setProfile(saved);
+        showToast('Account profile updated');
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Could not update profile.',
+        };
+      }
+    },
+    [store, showToast]
+  );
+
   return {
     bankBalance: activeBankBalance,
     cheques: activeCheques,
@@ -273,6 +397,7 @@ export function useChequeLedger(userId: string | null) {
     toast,
     dismissToast,
     showToast,
+    loadChequePhoto,
     saveCheque,
     markChequeCleared,
     markChequeBounced,
@@ -281,5 +406,6 @@ export function useChequeLedger(userId: string | null) {
     deleteCheque,
     updateBankBalance,
     dismissOpeningBalancePrompt,
+    updateProfile,
   };
 }

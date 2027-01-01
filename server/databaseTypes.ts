@@ -21,6 +21,7 @@ export type Database = {
           cheque_number: string;
           cleared_date: string | null;
           created_at: string;
+          has_photo: boolean;
           id: string;
           issue_date: string;
           notes: string;

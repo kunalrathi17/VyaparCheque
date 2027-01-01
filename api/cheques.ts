@@ -1,9 +1,11 @@
 import type { Database } from '../server/databaseTypes.js';
 import {
+  CHEQUE_LIST_COLUMNS,
   VALID_STATUSES,
   createApiContext,
   fetchUserCheques,
   getTodayISO,
+  isValidIsoDate,
   mapRowToCheque,
   parseJsonBody,
   requireAuthenticatedUser,
@@ -14,6 +16,10 @@ import {
 
 type ChequeInsert = Database['public']['Tables']['cheques']['Insert'];
 type ChequeUpdate = Database['public']['Tables']['cheques']['Update'];
+
+const MAX_PHOTO_DATA_URL_LENGTH = 450_000;
+const VALID_PHOTO_DATA_URL_REGEX =
+  /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 interface SaveChequeBody {
   input?: ChequeInputDto;
@@ -27,6 +33,78 @@ interface BulkPatchBody {
 
 interface DeleteChequeBody {
   id?: string;
+}
+
+function validatePhotoDataUrl(value: unknown): {
+  valid: boolean;
+  value: string | null;
+  error?: string;
+} {
+  if (value === undefined || value === null || value === '') {
+    return { valid: true, value: null };
+  }
+  if (typeof value !== 'string') {
+    return { valid: false, value: null, error: 'Invalid cheque photo format.' };
+  }
+  if (value.length > MAX_PHOTO_DATA_URL_LENGTH) {
+    return {
+      valid: false,
+      value: null,
+      error: 'Cheque photo exceeds the 450 KB server size limit.',
+    };
+  }
+  if (!VALID_PHOTO_DATA_URL_REGEX.test(value)) {
+    return {
+      valid: false,
+      value: null,
+      error: 'Cheque photo must be a valid base64 JPG, PNG, or WebP image.',
+    };
+  }
+  return { valid: true, value };
+}
+
+function sanitizeOptionalText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, maxLength) : null;
+}
+
+export async function GET(request: Request) {
+  try {
+    const ctx = createApiContext(request);
+    const auth = await requireAuthenticatedUser(ctx);
+    if (auth.errorResponse) return auth.errorResponse;
+
+    const id = new URL(request.url).searchParams.get('id')?.trim() ?? '';
+    if (!id) {
+      return ctx.json({ error: 'Cheque ID is required.' }, 400);
+    }
+
+    const { data, error } = await ctx.supabase
+      .from('cheques')
+      .select('photo_data_url, photo_name')
+      .eq('id', id)
+      .eq('user_id', auth.user.id)
+      .maybeSingle();
+
+    if (error) {
+      return ctx.json({ error: error.message || 'Could not load cheque photo.' }, 400);
+    }
+    if (!data) {
+      return ctx.json({ error: 'Cheque not found.' }, 404);
+    }
+
+    return ctx.json({
+      photoDataUrl: data.photo_data_url ?? null,
+      photoName: data.photo_name ?? null,
+    });
+  } catch (err) {
+    console.error('Load cheque photo failed:', err);
+    return Response.json(
+      { error: err instanceof Error ? err.message : 'Could not load cheque photo.' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(request: Request) {
@@ -57,41 +135,87 @@ export async function POST(request: Request) {
     if (!Number.isFinite(sanitizedAmount) || sanitizedAmount <= 0) {
       return ctx.json({ error: 'Amount must be greater than ₹0.' }, 400);
     }
+    if (!isValidIsoDate(input.issueDate) || !isValidIsoDate(input.chequeDate)) {
+      return ctx.json({ error: 'Issue date and cheque date must be valid dates.' }, 400);
+    }
 
-    const clearedDate = status === 'cleared' ? input.clearedDate || getTodayISO() : null;
-    const bounceReason =
-      status === 'bounced' ? input.bounceReason?.trim() || null : null;
-    const bounceDate = status === 'bounced' ? input.bounceDate || getTodayISO() : null;
-    const notes = typeof input.notes === 'string' ? input.notes.trim() : '';
+    const issueDate = input.issueDate.trim();
+    const chequeDate = input.chequeDate.trim();
 
-    if (typeof body?.existingId === 'string' && body.existingId.trim()) {
+    let clearedDate: string | null = null;
+    if (status === 'cleared') {
+      if (input.clearedDate !== undefined && input.clearedDate !== '') {
+        if (!isValidIsoDate(input.clearedDate)) {
+          return ctx.json({ error: 'Cleared date must be a valid date.' }, 400);
+        }
+        clearedDate = input.clearedDate.trim();
+      } else {
+        clearedDate = getTodayISO();
+      }
+    }
+
+    let bounceDate: string | null = null;
+    let bounceReason: string | null = null;
+    if (status === 'bounced') {
+      if (input.bounceDate !== undefined && input.bounceDate !== '') {
+        if (!isValidIsoDate(input.bounceDate)) {
+          return ctx.json({ error: 'Bounce date must be a valid date.' }, 400);
+        }
+        bounceDate = input.bounceDate.trim();
+      } else {
+        bounceDate = getTodayISO();
+      }
+      bounceReason = sanitizeOptionalText(input.bounceReason, 300);
+    }
+
+    const notes = typeof input.notes === 'string' ? input.notes.trim().slice(0, 1000) : '';
+    const existingId =
+      typeof body?.existingId === 'string' ? body.existingId.trim() : '';
+
+    if (existingId) {
       const updatePayload: ChequeUpdate = {
         cheque_number: sanitizedChequeNumber,
         payee_name: sanitizedPayee,
         amount: sanitizedAmount,
-        issue_date: input.issueDate,
-        cheque_date: input.chequeDate,
+        issue_date: issueDate,
+        cheque_date: chequeDate,
         status,
         notes,
-        photo_data_url: input.photoDataUrl ?? null,
-        photo_name: input.photoName ?? null,
         cleared_date: clearedDate,
         bounce_reason: bounceReason,
         bounce_date: bounceDate,
       };
 
+      if (!input.preserveExistingPhoto) {
+        const photoCheck = validatePhotoDataUrl(input.photoDataUrl);
+        if (!photoCheck.valid) {
+          return ctx.json({ error: photoCheck.error || 'Invalid cheque photo.' }, 400);
+        }
+        updatePayload.photo_data_url = photoCheck.value;
+        updatePayload.photo_name =
+          photoCheck.value ? sanitizeOptionalText(input.photoName, 255) : null;
+      }
+
       const { data, error } = await ctx.supabase
         .from('cheques')
         .update(updatePayload)
-        .eq('id', body.existingId)
+        .eq('id', existingId)
         .eq('user_id', auth.user.id)
-        .select('*')
-        .single();
+        .select(CHEQUE_LIST_COLUMNS)
+        .maybeSingle();
 
       if (error) {
         return ctx.json({ error: error.message || 'Could not update cheque.' }, 400);
       }
+      if (!data) {
+        return ctx.json({ error: 'Cheque not found.' }, 404);
+      }
       return ctx.json({ cheque: mapRowToCheque(data) });
+    }
+
+    const photoCheck = validatePhotoDataUrl(input.photoDataUrl);
+    if (!photoCheck.valid) {
+      return ctx.json({ error: photoCheck.error || 'Invalid cheque photo.' }, 400);
     }
 
     const insertPayload: ChequeInsert = {
@@ -99,12 +223,12 @@ export async function POST(request: Request) {
       cheque_number: sanitizedChequeNumber,
       payee_name: sanitizedPayee,
       amount: sanitizedAmount,
-      issue_date: input.issueDate,
-      cheque_date: input.chequeDate,
+      issue_date: issueDate,
+      cheque_date: chequeDate,
       status,
       notes,
-      photo_data_url: input.photoDataUrl ?? null,
-      photo_name: input.photoName ?? null,
+      photo_data_url: photoCheck.value,
+      photo_name: photoCheck.value ? sanitizeOptionalText(input.photoName, 255) : null,
       cleared_date: clearedDate,
       bounce_reason: bounceReason,
       bounce_date: bounceDate,
@@ -113,7 +237,7 @@ export async function POST(request: Request) {
     const { data, error } = await ctx.supabase
       .from('cheques')
       .insert(insertPayload)
-      .select('*')
+      .select(CHEQUE_LIST_COLUMNS)
       .single();
 
     if (error) {
@@ -136,32 +260,97 @@ export async function PATCH(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
 
     const body = await parseJsonBody<BulkPatchBody>(request);
-    const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === 'string') : [];
+    const ids = Array.isArray(body?.ids)
+      ? body.ids.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      : [];
     const patch = body?.patch ?? {};
 
     if (ids.length > 0) {
       const dbPatch: ChequeUpdate = {};
-      if (patch.status !== undefined && VALID_STATUSES.has(patch.status as ChequeStatusDto)) {
+      if (patch.status !== undefined) {
+        if (!VALID_STATUSES.has(patch.status as ChequeStatusDto)) {
+          return ctx.json({ error: 'Invalid cheque status.' }, 400);
+        }
         dbPatch.status = patch.status;
       }
-      if ('clearedDate' in patch) dbPatch.cleared_date = patch.clearedDate ?? null;
-      if ('bounceReason' in patch) dbPatch.bounce_reason = patch.bounceReason ?? null;
-      if ('bounceDate' in patch) dbPatch.bounce_date = patch.bounceDate ?? null;
-      if (typeof patch.payeeName === 'string') dbPatch.payee_name = patch.payeeName.trim();
-      if (typeof patch.chequeNumber === 'string') dbPatch.cheque_number = patch.chequeNumber.trim();
-      if (typeof patch.amount === 'number') dbPatch.amount = patch.amount;
-      if (typeof patch.issueDate === 'string') dbPatch.issue_date = patch.issueDate;
-      if (typeof patch.chequeDate === 'string') dbPatch.cheque_date = patch.chequeDate;
-      if (typeof patch.notes === 'string') dbPatch.notes = patch.notes;
 
-      const { error } = await ctx.supabase
-        .from('cheques')
-        .update(dbPatch)
-        .in('id', ids)
-        .eq('user_id', auth.user.id);
+      if ('clearedDate' in patch) {
+        if (patch.clearedDate === undefined || patch.clearedDate === null) {
+          dbPatch.cleared_date = null;
+        } else if (isValidIsoDate(patch.clearedDate)) {
+          dbPatch.cleared_date = patch.clearedDate.trim();
+        } else {
+          return ctx.json({ error: 'Cleared date must be a valid date.' }, 400);
+        }
+      }
 
-      if (error) {
-        return ctx.json({ error: error.message || 'Could not update selected cheques.' }, 400);
+      if ('bounceReason' in patch) {
+        dbPatch.bounce_reason = sanitizeOptionalText(patch.bounceReason, 300);
+      }
+
+      if ('bounceDate' in patch) {
+        if (patch.bounceDate === undefined || patch.bounceDate === null) {
+          dbPatch.bounce_date = null;
+        } else if (isValidIsoDate(patch.bounceDate)) {
+          dbPatch.bounce_date = patch.bounceDate.trim();
+        } else {
+          return ctx.json({ error: 'Bounce date must be a valid date.' }, 400);
+        }
+      }
+
+      if (patch.payeeName !== undefined) {
+        if (typeof patch.payeeName !== 'string' || !patch.payeeName.trim()) {
+          return ctx.json({ error: 'Payee name is required.' }, 400);
+        }
+        dbPatch.payee_name = patch.payeeName.trim();
+      }
+
+      if (patch.chequeNumber !== undefined) {
+        if (typeof patch.chequeNumber !== 'string' || !/^\d{6}$/.test(patch.chequeNumber.trim())) {
+          return ctx.json({ error: 'Cheque number must be exactly 6 digits.' }, 400);
+        }
+        dbPatch.cheque_number = patch.chequeNumber.trim();
+      }
+
+      if (patch.amount !== undefined) {
+        const rounded = Math.round(Number(patch.amount) * 100) / 100;
+        if (typeof patch.amount !== 'number' || !Number.isFinite(rounded) || rounded <= 0) {
+          return ctx.json({ error: 'Amount must be greater than ₹0.' }, 400);
+        }
+        dbPatch.amount = rounded;
+      }
+
+      if (patch.issueDate !== undefined) {
+        if (!isValidIsoDate(patch.issueDate)) {
+          return ctx.json({ error: 'Issue date must be a valid date.' }, 400);
+        }
+        dbPatch.issue_date = patch.issueDate.trim();
+      }
+
+      if (patch.chequeDate !== undefined) {
+        if (!isValidIsoDate(patch.chequeDate)) {
+          return ctx.json({ error: 'Cheque date must be a valid date.' }, 400);
+        }
+        dbPatch.cheque_date = patch.chequeDate.trim();
+      }
+
+      if (patch.notes !== undefined) {
+        if (typeof patch.notes !== 'string') {
+          return ctx.json({ error: 'Notes must be text.' }, 400);
+        }
+        dbPatch.notes = patch.notes.trim().slice(0, 1000);
+      }
+
+      if (Object.keys(dbPatch).length > 0) {
+        const { error } = await ctx.supabase
+          .from('cheques')
+          .update(dbPatch)
+          .in('id', ids)
+          .eq('user_id', auth.user.id);
+
+        if (error) {
+          return ctx.json({ error: error.message || 'Could not update selected cheques.' }, 400);
+        }
       }
     }
 
@@ -195,14 +384,19 @@ export async function DELETE(request: Request) {
       return ctx.json({ error: 'Cheque ID is required.' }, 400);
     }
 
-    const { error } = await ctx.supabase
+    const { data, error } = await ctx.supabase
       .from('cheques')
       .delete()
       .eq('id', id)
-      .eq('user_id', auth.user.id);
+      .eq('user_id', auth.user.id)
+      .select('id')
+      .maybeSingle();
 
     if (error) {
       return ctx.json({ error: error.message || 'Could not delete cheque.' }, 400);
+    }
+    if (!data) {
+      return ctx.json({ error: 'Cheque not found.' }, 404);
     }
 
     return ctx.json({ ok: true });

@@ -1,12 +1,17 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { X, XCircle } from 'lucide-react';
+import type { ActionResult } from '../hooks/useChequeLedger';
 import type { ChequeRecord } from '../types/cheque';
 import { formatDateIN, formatINR } from '../utils/cashflow';
 
 interface BounceModalProps {
   cheque: ChequeRecord;
   todayISO: string;
-  onConfirm: (cheque: ChequeRecord, bounceReason: string, bounceDate: string) => Promise<void>;
+  onConfirm: (
+    cheque: ChequeRecord,
+    bounceReason: string,
+    bounceDate: string
+  ) => Promise<ActionResult>;
   onClose: () => void;
 }
 
@@ -24,6 +29,16 @@ export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModa
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSubmitting, onClose]);
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!bounceReason.trim()) {
@@ -34,9 +49,14 @@ export function BounceModal({ cheque, todayISO, onConfirm, onClose }: BounceModa
       setError('Select the bounce date.');
       return;
     }
+    setError(null);
     setIsSubmitting(true);
-    await onConfirm(cheque, bounceReason.trim(), bounceDate);
+    const result = await onConfirm(cheque, bounceReason.trim(), bounceDate);
     setIsSubmitting(false);
+    if (!result.ok) {
+      setError(result.error || 'Could not mark cheque bounced.');
+      return;
+    }
     onClose();
   };
 

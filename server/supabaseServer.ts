@@ -27,6 +27,7 @@ export interface ChequeRecordDto {
   chequeDate: string;
   status: ChequeStatusDto;
   notes: string;
+  hasPhoto: boolean;
   photoDataUrl?: string;
   photoName?: string;
   clearedDate?: string;
@@ -46,6 +47,7 @@ export interface ChequeInputDto {
   notes: string;
   photoDataUrl?: string;
   photoName?: string;
+  preserveExistingPhoto?: boolean;
   clearedDate?: string;
   bounceReason?: string;
   bounceDate?: string;
@@ -69,6 +71,25 @@ export const VALID_STATUSES: ReadonlySet<ChequeStatusDto> = new Set([
 ]);
 
 type ChequeRow = Database['public']['Tables']['cheques']['Row'];
+export type ChequeSummaryRow = Omit<ChequeRow, 'photo_data_url'> & {
+  photo_data_url?: string | null;
+};
+
+export const CHEQUE_LIST_COLUMNS =
+  'id, user_id, cheque_number, payee_name, amount, issue_date, cheque_date, status, notes, has_photo, photo_name, cleared_date, bounce_reason, bounce_date, created_at, updated_at' as const;
+
+export function isValidIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
+  const [y, m, d] = trimmed.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
 
 interface PendingCookie {
   name: string;
@@ -269,7 +290,7 @@ export async function requireAuthenticatedUser(ctx: ApiContext): Promise<
   return { user: data.user, errorResponse: null };
 }
 
-export function mapRowToCheque(row: ChequeRow): ChequeRecordDto {
+export function mapRowToCheque(row: ChequeSummaryRow): ChequeRecordDto {
   const status = VALID_STATUSES.has(row.status as ChequeStatusDto)
     ? (row.status as ChequeStatusDto)
     : 'pending';
@@ -283,6 +304,7 @@ export function mapRowToCheque(row: ChequeRow): ChequeRecordDto {
     chequeDate: row.cheque_date,
     status,
     notes: row.notes ?? '',
+    hasPhoto: Boolean(row.has_photo || row.photo_data_url),
     photoDataUrl: row.photo_data_url ?? undefined,
     photoName: row.photo_name ?? undefined,
     clearedDate: row.cleared_date ?? undefined,
@@ -356,7 +378,7 @@ export async function fetchUserCheques(
 ): Promise<ChequeRecordDto[]> {
   const { data, error } = await ctx.supabase
     .from('cheques')
-    .select('*')
+    .select(CHEQUE_LIST_COLUMNS)
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
 
