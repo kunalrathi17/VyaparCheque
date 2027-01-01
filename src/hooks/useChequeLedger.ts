@@ -10,12 +10,31 @@ export interface ToastNotice {
 }
 
 const EMPTY_CHEQUES: ChequeRecord[] = [];
+const PROMPT_DATE_STORAGE_PREFIX = 'vc:opening-balance-prompt:';
+
+function readLocalPromptDate(userId: string): string | null {
+  try {
+    return window.localStorage.getItem(`${PROMPT_DATE_STORAGE_PREFIX}${userId}`);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalPromptDate(userId: string, dateISO: string): void {
+  try {
+    window.localStorage.setItem(`${PROMPT_DATE_STORAGE_PREFIX}${userId}`, dateISO);
+  } catch {
+    // Ignore storage quota or private-mode restrictions
+  }
+}
 
 export function useChequeLedger(userId: string | null) {
   const [bankBalance, setBankBalance] = useState<number>(0);
   const [cheques, setCheques] = useState<ChequeRecord[]>([]);
   const [profile, setProfile] = useState<UserAccountProfile | null>(null);
+  const [lastBalancePromptDate, setLastBalancePromptDate] = useState<string | null>(null);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const [loadSucceededUserId, setLoadSucceededUserId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastNotice | null>(null);
 
   const store = useMemo(() => (userId ? createChequeStore(userId) : null), [userId]);
@@ -46,14 +65,29 @@ export function useChequeLedger(userId: string | null) {
       .loadLedger()
       .then((data) => {
         if (!active) return;
+        const todayISO = getTodayISO();
+        const serverPromptDate = data.lastBalancePromptDate ?? null;
+        const localPromptDate = readLocalPromptDate(userId);
+        const effectivePromptDate =
+          serverPromptDate === todayISO || localPromptDate === todayISO
+            ? todayISO
+            : serverPromptDate;
+
+        if (effectivePromptDate === todayISO && localPromptDate !== todayISO) {
+          writeLocalPromptDate(userId, todayISO);
+        }
+
         setBankBalance(data.bankBalance);
         setCheques(data.cheques);
         setProfile(data.profile ?? null);
+        setLastBalancePromptDate(effectivePromptDate);
         setLoadedUserId(userId);
+        setLoadSucceededUserId(userId);
       })
       .catch((err) => {
         if (!active) return;
         setLoadedUserId(userId);
+        setLoadSucceededUserId(null);
         showToast(err instanceof Error ? err.message : 'Failed to load ledger data.', 'error');
       });
 
@@ -65,6 +99,12 @@ export function useChequeLedger(userId: string | null) {
   const activeBankBalance = isReadyForUser ? bankBalance : 0;
   const activeCheques = isReadyForUser ? cheques : EMPTY_CHEQUES;
   const activeProfile = isReadyForUser ? profile : null;
+  const todayISO = getTodayISO();
+  const shouldPromptOpeningBalance = Boolean(
+    userId &&
+      loadSucceededUserId === userId &&
+      lastBalancePromptDate !== todayISO
+  );
 
   const knownParties = useMemo(() => {
     const seen = new Map<string, string>();
@@ -191,58 +231,36 @@ export function useChequeLedger(userId: string | null) {
   );
 
   const updateBankBalance = useCallback(
-    async (balance: number): Promise<boolean> => {
-      if (!store) return false;
+    async (balance: number, promptDate?: string): Promise<boolean> => {
+      if (!store || !userId) return false;
       try {
-        const nextBalance = await store.updateBankBalance(balance);
-        setBankBalance(nextBalance);
-        showToast('Bank balance updated');
+        const result = await store.updateBankBalance(balance, promptDate);
+        setBankBalance(result.bankBalance);
+        if (promptDate) {
+          const syncedDate = result.lastBalancePromptDate ?? promptDate;
+          writeLocalPromptDate(userId, syncedDate);
+          setLastBalancePromptDate(syncedDate);
+        }
+        showToast(promptDate ? 'Opening balance updated' : 'Bank balance updated');
         return true;
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not update balance.', 'error');
         return false;
       }
     },
-    [store, showToast]
+    [store, userId, showToast]
   );
 
-  const clearLedgerData = useCallback(async () => {
-    if (!store) return;
-    try {
-      const empty = await store.clearLedgerData();
-      setBankBalance(empty.bankBalance);
-      setCheques(empty.cheques);
-      showToast('All ledger data cleared', 'info');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not clear ledger data.', 'error');
-    }
-  }, [store, showToast]);
-
-  const exportBackupJson = useCallback(async (): Promise<string | null> => {
-    if (!store) return null;
-    try {
-      return await store.exportBackupJson();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not prepare backup.', 'error');
-      return null;
-    }
-  }, [store, showToast]);
-
-  const importBackupJson = useCallback(
-    async (rawJson: string): Promise<boolean> => {
-      if (!store) return false;
-      try {
-        const restored = await store.importBackupJson(rawJson);
-        setBankBalance(restored.bankBalance);
-        setCheques(restored.cheques);
-        showToast(`Backup imported (${restored.cheques.length} cheques)`);
-        return true;
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Failed to import backup.', 'error');
-        return false;
+  const dismissOpeningBalancePrompt = useCallback(
+    (promptDate: string) => {
+      if (!userId) return;
+      writeLocalPromptDate(userId, promptDate);
+      setLastBalancePromptDate(promptDate);
+      if (store) {
+        void store.markBalancePromptSeen(promptDate).catch(() => undefined);
       }
     },
-    [store, showToast]
+    [store, userId]
   );
 
   return {
@@ -251,6 +269,7 @@ export function useChequeLedger(userId: string | null) {
     profile: activeProfile,
     knownParties,
     isLoading,
+    shouldPromptOpeningBalance,
     toast,
     dismissToast,
     showToast,
@@ -261,8 +280,6 @@ export function useChequeLedger(userId: string | null) {
     markChequesClearedBulk,
     deleteCheque,
     updateBankBalance,
-    clearLedgerData,
-    exportBackupJson,
-    importBackupJson,
+    dismissOpeningBalancePrompt,
   };
 }

@@ -49,16 +49,9 @@ export interface UserAccountProfile {
 
 export interface LedgerData {
   bankBalance: number;
+  lastBalancePromptDate?: string | null;
   cheques: ChequeRecord[];
   profile?: UserAccountProfile;
-}
-
-export interface LedgerBackupPayload {
-  app: 'VyaparCheque';
-  version: 2;
-  exportedAt: string;
-  bankBalance: number;
-  cheques: ChequeRecord[];
 }
 
 export interface ChequeFilterState {

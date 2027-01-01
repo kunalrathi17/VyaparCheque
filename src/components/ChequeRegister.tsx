@@ -481,11 +481,7 @@ export function ChequeRegister({
           </div>
         </div>
       ) : (
-        <div
-          className={`overflow-hidden rounded-lg border border-[#CFD8E3] border-t-[3px] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] ${
-            isPendingView ? 'border-t-amber-500' : 'border-t-emerald-600'
-          }`}
-        >
+        <div className="overflow-hidden rounded-lg border border-[#CFD8E3] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
           {/* Desktop Table */}
           <div className="hidden overflow-x-auto lg:block">
             <table className="w-full border-collapse text-left text-sm">

@@ -47,7 +47,7 @@ export function DailyPayoutStrip({
   return (
     <section
       aria-labelledby="daily-payout-heading"
-      className="overflow-hidden rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-sky-600 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]"
+      className="overflow-hidden rounded-lg border border-[#CFD8E3] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]"
     >
       <div className="flex flex-col gap-2.5 border-b border-[#DCE3EC] bg-[#F4F8FC] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5">
         <div className="flex min-w-0 items-start gap-2.5 sm:items-center">

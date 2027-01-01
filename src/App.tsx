@@ -6,8 +6,8 @@ import { CashflowOverview } from './components/CashflowOverview';
 import { ChequeDetailModal } from './components/ChequeDetailModal';
 import { ChequeFormDrawer, type DrawerMode } from './components/ChequeFormDrawer';
 import { ChequeRegister } from './components/ChequeRegister';
-import { DataBackupModal } from './components/DataBackupModal';
 import { LayoutShell } from './components/LayoutShell';
+import { OpeningBalanceModal } from './components/OpeningBalanceModal';
 import { PartyLedger } from './components/PartyLedger';
 import { PhotoPreviewModal } from './components/PhotoPreviewModal';
 import { ReportsView } from './components/ReportsView';
@@ -20,7 +20,7 @@ import type {
   ChequeRecord,
   ChequeStatus,
 } from './types/cheque';
-import { getTodayISO } from './utils/cashflow';
+import { computeBankCoverage, getTodayISO } from './utils/cashflow';
 
 const DEFAULT_FILTERS: ChequeFilterState = {
   search: '',
@@ -49,6 +49,7 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
     profile,
     knownParties,
     isLoading,
+    shouldPromptOpeningBalance,
     toast,
     dismissToast,
     saveCheque,
@@ -58,12 +59,15 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
     markChequesClearedBulk,
     deleteCheque,
     updateBankBalance,
-    clearLedgerData,
-    exportBackupJson,
-    importBackupJson,
+    dismissOpeningBalancePrompt,
   } = useChequeLedger(user.id);
 
   const todayISO = getTodayISO();
+
+  const todayCoverage = useMemo(
+    () => computeBankCoverage(bankBalance, cheques, todayISO, todayISO),
+    [bankBalance, cheques, todayISO]
+  );
 
   const [activeView, setActiveView] = useState<AppView>('overview');
   const [filters, setFilters] = useState<ChequeFilterState>(DEFAULT_FILTERS);
@@ -72,7 +76,6 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
   const [bounceTarget, setBounceTarget] = useState<ChequeRecord | null>(null);
   const [detailTarget, setDetailTarget] = useState<ChequeRecord | null>(null);
   const [photoTarget, setPhotoTarget] = useState<ChequeRecord | null>(null);
-  const [dataModalOpen, setDataModalOpen] = useState(false);
 
   const pendingCount = useMemo(
     () => cheques.filter((c) => c.status === 'pending').length,
@@ -132,7 +135,6 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
       activeView={activeView}
       onChangeView={handleSelectView}
       onOpenNewCheque={() => openNewChequeDrawer()}
-      onOpenDataModal={() => setDataModalOpen(true)}
       onSignOut={onSignOut}
       accountName={accountName}
       accountEmail={user.email}
@@ -253,14 +255,17 @@ function AuthenticatedLedger({ user, onSignOut }: AuthenticatedLedgerProps) {
         />
       )}
 
-      {/* JSON Backup / Import / Clear Data Modal */}
-      {dataModalOpen && (
-        <DataBackupModal
-          totalCheques={cheques.length}
-          onExportJson={exportBackupJson}
-          onImportJson={importBackupJson}
-          onClearData={clearLedgerData}
-          onClose={() => setDataModalOpen(false)}
+      {/* Daily Opening Balance Prompt (once per day on open) */}
+      {shouldPromptOpeningBalance && (
+        <OpeningBalanceModal
+          currentBalance={bankBalance}
+          todayISO={todayISO}
+          dueTodayAmount={todayCoverage.scheduledForDayAmount}
+          dueTodayCount={todayCoverage.scheduledForDayCount}
+          overdueAmount={todayCoverage.overdueAmount}
+          overdueCount={todayCoverage.overdueCount}
+          onSave={(nextBalance) => updateBankBalance(nextBalance, todayISO)}
+          onDismiss={() => dismissOpeningBalancePrompt(todayISO)}
         />
       )}
 

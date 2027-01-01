@@ -191,7 +191,7 @@ export function ReportsView({
       </section>
 
       {/* Print-Ready VyaparCheque Statement */}
-      <article className="print-clean rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-[#264182] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.05)] sm:p-6">
+      <article className="print-clean rounded-lg border border-[#CFD8E3] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.05)] sm:p-6">
         {/* Statement Header */}
         <div className="flex flex-col justify-between gap-2 border-b border-[#DCE3EC] pb-4 sm:flex-row sm:items-end sm:gap-3">
           <div>
@@ -244,7 +244,7 @@ export function ReportsView({
 
         {/* Monthly Totals */}
         <div className="print-avoid-break mt-6">
-          <h2 className="border-l-[3px] border-l-[#264182] pl-2.5 text-sm font-semibold text-[#111827]">
+          <h2 className="text-sm font-semibold text-[#111827]">
             Monthly Totals
           </h2>
           {monthlyRows.length === 0 ? (
@@ -362,7 +362,7 @@ export function ReportsView({
 
         {/* Itemized Statement Ledger */}
         <div className="mt-6">
-          <h2 className="border-l-[3px] border-l-[#264182] pl-2.5 text-sm font-semibold text-[#111827]">
+          <h2 className="text-sm font-semibold text-[#111827]">
             Itemized Cheque Ledger
           </h2>
           {filteredCheques.length === 0 ? (

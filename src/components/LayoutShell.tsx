@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 import {
   CheckCircle2,
   Cloud,
-  Database,
   FileSpreadsheet,
   FileText,
   LayoutDashboard,
@@ -21,7 +20,6 @@ interface LayoutShellProps {
   activeView: AppView;
   onChangeView: (view: AppView) => void;
   onOpenNewCheque: () => void;
-  onOpenDataModal: () => void;
   onSignOut: () => Promise<void>;
   accountName: string;
   accountEmail: string;
@@ -43,7 +41,6 @@ export function LayoutShell({
   activeView,
   onChangeView,
   onOpenNewCheque,
-  onOpenDataModal,
   onSignOut,
   accountName,
   accountEmail,
@@ -141,15 +138,6 @@ export function LayoutShell({
               <span>As of</span>
               <span className="text-[#111827]">{formatDateIN(todayISO)}</span>
             </div>
-
-            <button
-              type="button"
-              onClick={onOpenDataModal}
-              className="hidden h-9 items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-sm font-medium text-[#4B5563] select-none transition-colors hover:bg-[#F8F9FA] hover:text-[#111827] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264182] sm:inline-flex"
-            >
-              <Database className="size-4 shrink-0 text-[#4B5563]" />
-              <span>Backup &amp; Reset</span>
-            </button>
 
             <button
               type="button"
@@ -336,18 +324,6 @@ export function LayoutShell({
                     )}
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileDrawerOpen(false);
-                    onOpenDataModal();
-                  }}
-                  className="flex min-h-11 w-full items-center gap-2.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm font-medium text-[#111827] hover:bg-[#F8F9FA]"
-                >
-                  <Database className="size-4 text-[#4B5563]" />
-                  <span>Backup, Restore &amp; Reset</span>
-                </button>
 
                 <button
                   type="button"

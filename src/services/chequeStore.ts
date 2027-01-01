@@ -1,7 +1,6 @@
 import type {
   ChequeInput,
   ChequeRecord,
-  LedgerBackupPayload,
   LedgerData,
 } from '../types/cheque';
 
@@ -13,10 +12,11 @@ export interface ChequeStoreAdapter {
   saveCheque(input: ChequeInput, existingId?: string): Promise<ChequeRecord>;
   updateChequesBulk(ids: string[], patch: Partial<ChequeRecord>): Promise<ChequeRecord[]>;
   deleteCheque(id: string): Promise<void>;
-  updateBankBalance(balance: number): Promise<number>;
-  clearLedgerData(): Promise<LedgerData>;
-  exportBackupJson(): Promise<string>;
-  importBackupJson(rawJson: string): Promise<LedgerData>;
+  updateBankBalance(
+    balance: number,
+    balancePromptDate?: string
+  ): Promise<{ bankBalance: number; lastBalancePromptDate: string | null }>;
+  markBalancePromptSeen(balancePromptDate: string): Promise<string | null>;
 }
 
 async function apiRequest<T>(url: string, init: RequestInit): Promise<T> {
@@ -66,38 +66,31 @@ export function createChequeStore(_userId: string): ChequeStoreAdapter {
       });
     },
 
-    async updateBankBalance(balance: number): Promise<number> {
-      const data = await apiRequest<{ bankBalance: number }>('/api/ledger', {
-        method: 'PATCH',
-        body: JSON.stringify({ bankBalance: balance }),
-      });
-      return data.bankBalance;
-    },
-
-    async clearLedgerData(): Promise<LedgerData> {
-      return apiRequest<LedgerData>('/api/ledger', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'clear' }),
-      });
-    },
-
-    async exportBackupJson(): Promise<string> {
-      const ledger = await apiRequest<LedgerData>('/api/ledger', { method: 'GET' });
-      const payload: LedgerBackupPayload = {
-        app: 'VyaparCheque',
-        version: 2,
-        exportedAt: new Date().toISOString(),
-        bankBalance: ledger.bankBalance,
-        cheques: ledger.cheques,
+    async updateBankBalance(
+      balance: number,
+      balancePromptDate?: string
+    ): Promise<{ bankBalance: number; lastBalancePromptDate: string | null }> {
+      const payload: { bankBalance: number; balancePromptDate?: string } = {
+        bankBalance: balance,
       };
-      return JSON.stringify(payload, null, 2);
+      if (balancePromptDate) {
+        payload.balancePromptDate = balancePromptDate;
+      }
+      return apiRequest<{ bankBalance: number; lastBalancePromptDate: string | null }>(
+        '/api/ledger',
+        {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        }
+      );
     },
 
-    async importBackupJson(rawJson: string): Promise<LedgerData> {
-      return apiRequest<LedgerData>('/api/ledger', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'import', rawJson }),
+    async markBalancePromptSeen(balancePromptDate: string): Promise<string | null> {
+      const data = await apiRequest<{ lastBalancePromptDate: string | null }>('/api/ledger', {
+        method: 'PATCH',
+        body: JSON.stringify({ balancePromptDate }),
       });
+      return data.lastBalancePromptDate ?? balancePromptDate;
     },
   };
 }

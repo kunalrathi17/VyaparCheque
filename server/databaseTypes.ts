@@ -71,6 +71,7 @@ export type Database = {
       };
       profiles: {
         Row: {
+          balance_prompt_date: string | null;
           bank_balance: number;
           business_name: string;
           created_at: string;
@@ -79,6 +80,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          balance_prompt_date?: string | null;
           bank_balance?: number;
           business_name?: string;
           created_at?: string;
@@ -87,6 +89,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          balance_prompt_date?: string | null;
           bank_balance?: number;
           business_name?: string;
           created_at?: string;

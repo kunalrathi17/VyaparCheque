@@ -26,10 +26,8 @@ export function NeedsActionList({
   return (
     <section
       aria-labelledby="needs-action-heading"
-      className={`overflow-hidden rounded-lg border border-t-[3px] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] ${
-        hasOverdue
-          ? 'border-[#E7D0A8] border-t-amber-500'
-          : 'border-[#CFD8E3] border-t-emerald-600'
+      className={`overflow-hidden rounded-lg border bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] ${
+        hasOverdue ? 'border-[#E7D0A8]' : 'border-[#CFD8E3]'
       }`}
     >
       <div

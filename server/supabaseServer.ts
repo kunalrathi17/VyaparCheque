@@ -53,6 +53,7 @@ export interface ChequeInputDto {
 
 export interface LedgerDataDto {
   bankBalance: number;
+  lastBalancePromptDate: string | null;
   cheques: ChequeRecordDto[];
   profile: {
     fullName: string;
@@ -295,10 +296,14 @@ export function mapRowToCheque(row: ChequeRow): ChequeRecordDto {
 export async function ensureUserProfile(
   ctx: ApiContext,
   userId: string
-): Promise<{ bankBalance: number; profile: { fullName: string; businessName: string } }> {
+): Promise<{
+  bankBalance: number;
+  lastBalancePromptDate: string | null;
+  profile: { fullName: string; businessName: string };
+}> {
   const { data, error } = await ctx.supabase
     .from('profiles')
-    .select('bank_balance, full_name, business_name')
+    .select('bank_balance, balance_prompt_date, full_name, business_name')
     .eq('id', userId)
     .maybeSingle();
 
@@ -309,6 +314,7 @@ export async function ensureUserProfile(
   if (data) {
     return {
       bankBalance: Number(data.bank_balance ?? 0),
+      lastBalancePromptDate: data.balance_prompt_date ?? null,
       profile: {
         fullName: data.full_name ?? '',
         businessName: data.business_name ?? '',
@@ -327,7 +333,7 @@ export async function ensureUserProfile(
       },
       { onConflict: 'id', ignoreDuplicates: true }
     )
-    .select('bank_balance, full_name, business_name')
+    .select('bank_balance, balance_prompt_date, full_name, business_name')
     .maybeSingle();
 
   if (upsertError) {
@@ -336,6 +342,7 @@ export async function ensureUserProfile(
 
   return {
     bankBalance: Number(created?.bank_balance ?? 0),
+    lastBalancePromptDate: created?.balance_prompt_date ?? null,
     profile: {
       fullName: created?.full_name ?? '',
       businessName: created?.business_name ?? '',

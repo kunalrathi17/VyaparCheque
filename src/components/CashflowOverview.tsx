@@ -74,7 +74,7 @@ export function CashflowOverview({
                 dateTo: todayISO,
               })
             }
-            className="flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-[#264182] bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-x-[#94A3B8] hover:border-b-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5"
+            className="flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5"
           >
             <div className="truncate text-xs font-medium text-[#4B5563]">Due Today</div>
             <div className="mt-1 truncate text-lg font-semibold text-[#111827] tabular-nums sm:text-xl">
@@ -88,7 +88,7 @@ export function CashflowOverview({
           <button
             type="button"
             onClick={() => onNavigateWithFilter('pending')}
-            className="flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-slate-400 bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-x-[#94A3B8] hover:border-b-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5"
+            className="flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5"
           >
             <div className="truncate text-xs font-medium text-[#4B5563]">Total Pending Cheques</div>
             <div className="mt-1 truncate text-lg font-semibold text-[#111827] tabular-nums sm:text-xl">
@@ -106,7 +106,7 @@ export function CashflowOverview({
                 overdueOnly: true,
               })
             }
-            className="flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-amber-500 bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-x-[#94A3B8] hover:border-b-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5"
+            className="flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5"
           >
             <div className="truncate text-xs font-medium text-[#4B5563]">Overdue Pending</div>
             <div
@@ -124,7 +124,7 @@ export function CashflowOverview({
           <button
             type="button"
             onClick={() => onNavigateWithFilter('cleared')}
-            className="flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-emerald-600 bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-x-[#94A3B8] hover:border-b-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5"
+            className="flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5"
           >
             <div className="truncate text-xs font-medium text-[#4B5563]">Cleared This Month</div>
             <div className="mt-1 truncate text-lg font-semibold text-emerald-800 tabular-nums sm:text-xl">
@@ -143,7 +143,7 @@ export function CashflowOverview({
                 status: 'bounced',
               })
             }
-            className="col-span-2 flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-rose-600 bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-x-[#94A3B8] hover:border-b-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5 xl:col-span-1"
+            className="col-span-2 flex min-w-0 flex-col rounded-lg border border-[#CFD8E3] bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-[#94A3B8] hover:bg-[#FAFBFD] sm:px-4 sm:py-3.5 xl:col-span-1"
           >
             <div className="truncate text-xs font-medium text-[#4B5563]">Bounced Alerts</div>
             <div

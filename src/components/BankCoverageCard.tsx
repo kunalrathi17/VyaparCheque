@@ -80,7 +80,7 @@ export function BankCoverageCard({
   return (
     <section
       aria-labelledby="bank-coverage-heading"
-      className="overflow-hidden rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-[#264182] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]"
+      className="overflow-hidden rounded-lg border border-[#CFD8E3] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]"
     >
       <div className="flex flex-col gap-2.5 border-b border-[#DCE3EC] bg-[#F5F7FC] px-3.5 py-3 sm:px-5 sm:py-3.5 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-start gap-2.5 sm:items-center">

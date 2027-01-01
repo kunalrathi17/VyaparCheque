@@ -221,7 +221,7 @@ export function AuthPage({
         </div>
 
         {/* Main Card */}
-        <div className="overflow-hidden rounded-lg border border-[#CFD8E3] border-t-[3px] border-t-[#264182] bg-white shadow-[0_2px_6px_rgba(15,23,42,0.06)]">
+        <div className="overflow-hidden rounded-lg border border-[#CFD8E3] bg-white shadow-[0_2px_6px_rgba(15,23,42,0.06)]">
           {/* Login / Sign Up Switch Tabs */}
           {(mode === 'login' || mode === 'signup') && (
             <div
